@@ -1,0 +1,3040 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Homework Hub – an assignment and task manager for high school students. Runs entirely in your browser.">
+<title>Homework Hub</title>
+
+<!--
+  ============================================================
+  HOMEWORK HUB — Assignment & Task Manager
+  ------------------------------------------------------------
+  A single-file web app for high school students.
+  • Everything (HTML, CSS, JavaScript) lives in this one file.
+  • Data is saved in the browser with localStorage — no server,
+    no account, no installation. Works offline on Chromebooks.
+
+  DESIGN: a calm, list-first planner. A soft gray sidebar holds the
+  pages and your classes; the page itself is plain white with rows,
+  section headings and hairlines instead of boxes. Upcoming work is
+  grouped under big day numbers, like a paper planner.
+
+  HOW THE CODE IS ORGANIZED (search for the "=====" headers):
+    CSS  : 1. Theme colors   2. Layout   3. Components   4. Pages   5. Responsive
+    JS   : 1. Storage        2. Helpers  3. Assignment logic
+           4. Rendering (one function per page)
+           5. Assignment sheet   6. Pomodoro timer   7. Achievements
+           8. Import/Export      8b-f. Saving, Files & recent files, Notes editor,
+           Google/Microsoft sign-in, Reminders
+           9. Event handling     10. Start-up
+
+  GOOGLE / MICROSOFT SIGN-IN needs the app on a real web address
+  (GitHub Pages) plus a Client ID from each. See SETUP.md.
+  ============================================================
+-->
+
+<style>
+/* ===== CSS 1. THEME COLORS ===== */
+:root {
+  --page: #ffffff;
+  --side: #f4f4f6;
+  --hover: #f0f0f3;
+  --text: #1d1d1f;
+  --muted: #86868b;
+  --line: #e8e8ed;
+  --blue: #2f6fde;      /* section headings, links, selection */
+  --blue-soft: #e8f0fd;
+  --red: #e5484d;       /* overdue */
+  --orange: #e8780c;    /* due soon / today */
+  --green: #2f9e62;     /* done */
+  --yellow: #f2b000;
+  --purple: #8a5bd6;
+  --gray: #8e8e93;
+  --font: "Roboto", "SF Pro Text", -apple-system, system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+body.dark {
+  --page: #1c1c1e;
+  --side: #232326;
+  --hover: #2c2c30;
+  --text: #f2f2f4;
+  --muted: #8f8f96;
+  --line: #333338;
+  --blue: #5d95f5;
+  --blue-soft: #233451;
+  --red: #ff6369;
+  --orange: #ff9f40;
+  --green: #4cc38a;
+}
+
+/* ===== CSS 2. LAYOUT ===== */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--font); font-size: 15px; line-height: 1.45;
+  background: var(--page); color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.app { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
+
+/* Sidebar */
+.sidebar {
+  position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  background: var(--side); padding: 18px 10px 12px;
+  display: flex; flex-direction: column;
+}
+.brand { display: flex; align-items: center; gap: 9px; padding: 4px 10px 18px; font-weight: 700; font-size: 15px; }
+.brand svg { width: 22px; height: 22px; }
+.nav-group { display: flex; flex-direction: column; gap: 1px; margin-bottom: 18px; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px;
+  padding: 5px 10px; border: 0; border-radius: 7px; background: none;
+  cursor: pointer; text-align: left; font-weight: 500;
+}
+.nav-item:hover { background: var(--hover); }
+.nav-item.active { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.nav-item .n { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nav-item .red-n {
+  margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
+  background: var(--red); color: #fff; font-size: 12px; font-weight: 600; display: grid; place-items: center;
+}
+.nav-item .red-n[hidden] { display: none; }
+.nav-item .red-n:not([hidden]) + .n { margin-left: 6px; }
+.nav-item .timer-n { margin-left: auto; font-size: 13px; color: var(--orange); font-weight: 600; font-variant-numeric: tabular-nums; }
+.nav-heading {
+  display: flex; align-items: center; padding: 0 4px 4px 10px;
+  font-size: 13px; font-weight: 600; color: var(--muted);
+}
+.nav-heading button { margin-left: auto; }
+.class-dot { width: 18px; display: grid; place-items: center; flex: none; }
+.class-dot i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.side-foot { margin-top: auto; display: flex; gap: 2px; padding-top: 8px; }
+.side-foot .nav-item { width: auto; flex: 1; }
+
+/* Colored glyph icons (sidebar and page titles) */
+svg.g { width: 18px; height: 18px; flex: none; }
+svg.g .f { fill: currentColor; }
+svg.g .w { fill: none; stroke: var(--side); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.page-head svg.g .w { stroke: var(--page); }
+/* Line icons (buttons) */
+svg.i { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* Page */
+main { min-width: 0; }
+.page { max-width: 820px; padding: 44px 56px 90px; }
+.page.wide { max-width: 1200px; }
+.page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.page-head svg.g { width: 30px; height: 30px; }
+.page-head h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.022em; line-height: 1.15; }
+.page-head .actions { margin-left: auto; display: flex; gap: 6px; }
+.page-sub { color: var(--muted); margin: 0 0 30px 42px; }
+
+/* ===== CSS 3. COMPONENTS ===== */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+  border-radius: 7px; border: 0; background: var(--hover); cursor: pointer; font-weight: 500; white-space: nowrap;
+}
+.btn:hover { background: color-mix(in srgb, var(--text) 11%, transparent); }
+.btn.blue { background: var(--blue); color: #fff; }
+.btn.blue:hover { filter: brightness(1.07); }
+.btn.text { background: none; color: var(--blue); padding: 0 8px; }
+.btn.text:hover { background: var(--blue-soft); }
+.btn.danger { background: none; color: var(--red); }
+.btn.danger:hover { background: color-mix(in srgb, var(--red) 12%, transparent); }
+.icon-btn {
+  display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border: 0; border-radius: 7px; background: none; cursor: pointer; color: var(--muted);
+}
+.icon-btn:hover { background: var(--hover); color: var(--text); }
+.icon-btn.del:hover { color: var(--red); }
+
+input[type=text], input[type=date], input[type=time], input[type=number], input[type=search], select, textarea {
+  height: 32px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line);
+  background: var(--page); outline: none;
+}
+textarea { height: auto; padding: 8px 10px; resize: vertical; }
+input:focus, select:focus, textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+
+/* Section heading: blue text with a hairline, like a planner divider */
+.section { margin-top: 34px; }
+.section:first-child { margin-top: 0; }
+.section-head {
+  display: flex; align-items: baseline; gap: 8px; padding-bottom: 6px; margin-bottom: 4px;
+  border-bottom: 1px solid var(--line); color: var(--blue); font-weight: 600; font-size: 15px;
+}
+.section-head .n { color: var(--muted); font-weight: 400; font-size: 13px; }
+.section-head .right { margin-left: auto; }
+.section-head.red { color: var(--red); }
+
+/* Day group: big date number + day name */
+.day { margin-top: 30px; }
+.day-head { display: flex; align-items: baseline; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.day-head b { font-size: 28px; font-weight: 700; letter-spacing: -.03em; line-height: 1; min-width: 34px; font-variant-numeric: tabular-nums; }
+.day-head span { font-weight: 600; color: var(--muted); }
+.day-head.today b, .day-head.today span { color: var(--blue); }
+
+/* Assignment row */
+.row {
+  display: flex; align-items: flex-start; gap: 12px; padding: 8px 8px; margin: 0 -8px;
+  border-radius: 8px; cursor: pointer; position: relative;
+}
+.row:hover { background: var(--hover); }
+.check { position: relative; display: block; flex: none; width: 18px; height: 18px; margin-top: 2px; }
+.check input { position: absolute; inset: -4px; width: 26px; height: 26px; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.check span {
+  position: absolute; inset: 0; border-radius: 5px; border: 1.6px solid var(--c); background: var(--page);
+  display: grid; place-items: center; transition: background .12s;
+}
+.check input:checked + span { background: var(--c); }
+.check input:checked + span::after {
+  content: ""; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg);
+}
+.check input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.row-main { flex: 1; min-width: 0; }
+.row-title { word-wrap: break-word; }
+.row.is-done .row-title { color: var(--muted); }
+.prio { font-weight: 700; margin-left: 4px; letter-spacing: -.02em; }
+.prio.High { color: var(--red); }
+.prio.Medium { color: var(--orange); }
+.prio.Low { color: var(--muted); }
+.row-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; color: var(--muted); margin-top: 1px; }
+.row-meta .subj { color: var(--c); font-weight: 500; }
+.row-notes { font-size: 13px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-due { font-size: 13px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; margin-top: 1px; }
+.row-due.overdue { color: var(--red); font-weight: 500; }
+.row-due.today, .row-due.soon { color: var(--orange); font-weight: 500; }
+.row .del { margin: -5px -4px -5px 0; opacity: 0; }
+.row:hover .del, .row:focus-within .del { opacity: 1; }
+.empty { color: var(--muted); padding: 12px 0; }
+kbd { font-family: var(--font); font-size: 12px; padding: 1px 6px; border-radius: 5px; background: var(--hover); border: 1px solid var(--line); }
+
+/* Segmented control */
+.seg { display: inline-flex; background: var(--hover); border-radius: 8px; padding: 2px; gap: 2px; flex-wrap: wrap; }
+.seg button, .seg label span {
+  display: block; border: 0; background: none; padding: 4px 12px; border-radius: 6px; cursor: pointer; font-weight: 500; color: var(--muted); font-size: 14px;
+}
+.seg button.on, .seg input:checked + span { background: var(--page); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg input:focus-visible + span { outline: 2px solid var(--blue); }
+
+/* Assignment sheet (add / edit dialog) */
+.modal { position: fixed; inset: 0; background: rgba(0, 0, 0, .28); display: grid; place-items: start center; padding: 10vh 16px 16px; z-index: 50; }
+.modal.hidden { display: none; }
+.sheet {
+  width: min(700px, 100%); background: var(--page); border-radius: 14px; padding: 22px 24px 18px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .28), 0 0 0 1px var(--line);
+  animation: pop .14s ease-out;
+}
+@keyframes pop { from { transform: scale(.97); opacity: 0; } }
+.sheet-title { width: 100%; border: 0 !important; box-shadow: none !important; padding: 0 !important; height: auto !important; font-size: 21px; font-weight: 600; letter-spacing: -.015em; background: none; }
+.sheet-notes { width: 100%; border: 0 !important; box-shadow: none !important; padding: 6px 0 !important; min-height: 48px; color: var(--muted); background: none; resize: none; }
+.sheet-fields { display: grid; grid-template-columns: 92px 1fr; gap: 10px 12px; align-items: center; padding-top: 14px; margin-top: 6px; border-top: 1px solid var(--line); }
+.sheet-fields > span { font-size: 13px; color: var(--muted); }
+.sheet-fields .pair { display: flex; gap: 8px; }
+.sheet-fields select, .sheet-fields input { width: 100%; }
+.sheet-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+
+/* Toasts */
+#toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 60; pointer-events: none; }
+.toast { background: #2c2c2e; color: #fff; padding: 9px 16px; border-radius: 10px; font-size: 14px; font-weight: 500; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); animation: rise .18s ease-out; }
+@keyframes rise { from { transform: translateY(6px); opacity: 0; } }
+
+/* ===== CSS 4. PAGES ===== */
+/* Today: plain-text summary */
+.summary { display: flex; flex-wrap: wrap; gap: 8px 34px; margin-bottom: 8px; }
+.summary button { border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
+.summary b { display: block; font-size: 24px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.summary span { font-size: 13px; color: var(--muted); }
+.summary .red b { color: var(--red); }
+.meter { height: 4px; border-radius: 2px; background: var(--hover); overflow: hidden; margin: 14px 0 0; }
+.meter i { display: block; height: 100%; background: var(--green); border-radius: 2px; }
+.meter-label { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.class-progress { display: grid; grid-template-columns: 150px 1fr 60px; gap: 10px 14px; align-items: center; padding: 8px 0; }
+.class-progress .name { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.class-progress .name i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+.class-progress .bar { height: 4px; border-radius: 2px; background: var(--hover); overflow: hidden; }
+.class-progress .bar i { display: block; height: 100%; background: var(--c); }
+.class-progress .n { font-size: 13px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.note { margin-top: 40px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+
+/* Assignments page filters */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 26px; }
+.filters input[type=search] { flex: 1 1 180px; }
+.filters select { flex: 0 1 auto; }
+
+/* Calendar */
+.cal { display: grid; grid-template-columns: 1fr 300px; gap: 40px; align-items: start; }
+.cal-head { display: flex; align-items: center; gap: 4px; margin-bottom: 14px; }
+.cal-head h2 { margin: 0 auto 0 0; font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-dow { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 8px 8px; }
+.cal-cell {
+  min-height: 98px; padding: 6px 6px 8px; border: 0; border-top: 1px solid var(--line); background: none;
+  cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 3px; min-width: 0;
+}
+.cal-cell:hover { background: var(--hover); }
+.cal-cell .num { font-size: 13px; font-weight: 600; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+.cal-cell.other .num { color: var(--muted); font-weight: 400; }
+.cal-cell.today .num { background: var(--red); color: #fff; }
+.cal-cell.selected { background: var(--blue-soft); }
+.cal-item { display: flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; overflow: hidden; min-width: 0; }
+.cal-item::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
+.cal-item span { overflow: hidden; text-overflow: ellipsis; }
+.cal-item.done { color: var(--muted); text-decoration: line-through; }
+.cal-item.overdue { color: var(--red); }
+.cal-more { font-size: 11.5px; color: var(--muted); padding-left: 11px; }
+
+/* Classes page */
+.class-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.class-row .name { flex: 1; min-width: 0; border-color: transparent; font-weight: 500; font-size: 15px; padding: 0 8px; margin-left: -8px; }
+.class-row .name:hover { border-color: var(--line); }
+.class-row .stats { font-size: 13px; color: var(--muted); white-space: nowrap; }
+input[type=color] { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; background: none; flex: none; }
+input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.add-class { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.add-class input[type=text] { flex: 1; }
+.swatches { display: flex; gap: 8px; margin: 10px 0 0 32px; }
+.swatch { width: 18px; height: 18px; border-radius: 50%; border: 0; background: var(--c); cursor: pointer; padding: 0; }
+.swatch:hover { transform: scale(1.15); }
+
+/* GPA */
+.big-numbers { display: flex; gap: 48px; flex-wrap: wrap; margin-bottom: 8px; }
+.big-numbers b { display: block; font-size: 40px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.big-numbers span { font-size: 13px; color: var(--muted); }
+.big-numbers .accent b { color: var(--blue); }
+.gpa-table { width: 100%; border-collapse: collapse; }
+.gpa-table th { text-align: left; font-size: 13px; font-weight: 500; color: var(--muted); padding: 8px 6px; }
+.gpa-table td { padding: 6px; border-top: 1px solid var(--line); }
+.gpa-table input[type=text] { width: 100%; border-color: transparent; padding: 0 6px; }
+.gpa-table input[type=text]:hover { border-color: var(--line); }
+.gpa-table input[type=number] { width: 80px; }
+.fine { font-size: 13px; color: var(--muted); }
+
+/* Focus timer */
+.timer { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 10px 0 20px; }
+.timer-ring { position: relative; width: 270px; height: 270px; }
+.timer-ring svg { transform: rotate(-90deg); }
+.timer-ring .time { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.timer-ring .time b { font-size: 60px; font-weight: 300; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.timer-ring .time small { display: block; color: var(--muted); font-size: 14px; }
+.timer-btns { display: flex; gap: 8px; }
+.timer-btns .btn { height: 36px; padding: 0 16px; }
+.cycle { display: flex; gap: 7px; }
+.cycle i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.cycle i.on { background: var(--orange); }
+.working-on { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+.working-on select { max-width: 260px; }
+.lengths { display: flex; gap: 22px; flex-wrap: wrap; padding-top: 12px; }
+.lengths label { font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 5px; }
+.lengths input { width: 90px; }
+
+/* Achievements */
+.strip { display: grid; grid-template-columns: repeat(14, 1fr); gap: 6px; max-width: 560px; margin-top: 14px; }
+.strip i { aspect-ratio: 1; border-radius: 6px; background: var(--hover); display: grid; place-items: center; font-style: normal; font-size: 11px; color: var(--muted); }
+.strip i.on { background: var(--green); color: #fff; font-weight: 600; }
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 24px; }
+.badge { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.badge .art { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-size: 21px; background: var(--hover); flex: none; }
+.badge b { display: block; font-weight: 600; font-size: 14px; }
+.badge small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.badge.locked .art { filter: grayscale(1); opacity: .35; }
+.badge.locked b { color: var(--muted); font-weight: 500; }
+.badge .when { color: var(--blue); }
+
+/* Settings: grouped rows */
+.group { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 26px; overflow: hidden; }
+.group-title { font-size: 13px; color: var(--muted); font-weight: 500; margin: 0 0 6px 14px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.setting:first-child { border-top: 0; }
+.setting p { margin: 1px 0 0; font-size: 13px; color: var(--muted); }
+.switch { position: relative; width: 42px; height: 26px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; border-radius: 13px; background: var(--line); cursor: pointer; transition: .2s; }
+.switch span::after { content: ""; position: absolute; left: 2px; top: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: .2s; }
+.switch input:checked + span { background: var(--green); }
+.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* Notion-style tags: soft background, darker text of the same hue */
+.tag {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 4px;
+  font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; background: var(--t-bg); color: var(--t-fg);
+}
+.tag.dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .75; }
+.t-gray   { --t-bg: #ebeae7; --t-fg: #55534e; }
+.t-brown  { --t-bg: #f1e6df; --t-fg: #7a4e36; }
+.t-orange { --t-bg: #fbe4d2; --t-fg: #994c12; }
+.t-yellow { --t-bg: #fbf0d2; --t-fg: #85610f; }
+.t-green  { --t-bg: #ddefe2; --t-fg: #2d6a44; }
+.t-blue   { --t-bg: #d9e8f5; --t-fg: #23598a; }
+.t-purple { --t-bg: #ece2f4; --t-fg: #613f8a; }
+.t-pink   { --t-bg: #f6e2eb; --t-fg: #8e3961; }
+.t-red    { --t-bg: #fde4e0; --t-fg: #a2342a; }
+body.dark .t-gray   { --t-bg: #3a3a3e; --t-fg: #d4d4d8; }
+body.dark .t-brown  { --t-bg: #4a3a31; --t-fg: #e8cbb8; }
+body.dark .t-orange { --t-bg: #553b26; --t-fg: #f6c294; }
+body.dark .t-yellow { --t-bg: #4d4328; --t-fg: #eed38f; }
+body.dark .t-green  { --t-bg: #2b4636; --t-fg: #a3dbb5; }
+body.dark .t-blue   { --t-bg: #283f58; --t-fg: #abcff1; }
+body.dark .t-purple { --t-bg: #3e3352; --t-fg: #cfb9ee; }
+body.dark .t-pink   { --t-bg: #4d3040; --t-fg: #efb8d1; }
+body.dark .t-red    { --t-bg: #55302c; --t-fg: #f6b5ac; }
+.row-meta { align-items: center; }
+
+/* View tabs above the assignments (List / Week board / Table) */
+.views { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.views button {
+  display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; cursor: pointer;
+  padding: 6px 10px 8px; margin-bottom: -1px; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0;
+  color: var(--muted); font-weight: 500; white-space: nowrap;
+}
+.views button:hover { color: var(--text); background: var(--hover); }
+.views button.on { color: var(--text); border-bottom-color: var(--text); }
+.views svg.i { width: 16px; height: 16px; }
+select[hidden] { display: none; }
+
+/* Week board */
+.board-head { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; }
+.board-head h2 { margin: 0 auto 0 0; font-size: 16px; font-weight: 600; }
+.board { display: grid; grid-template-columns: repeat(7, minmax(124px, 1fr)); gap: 8px; overflow-x: auto; padding-bottom: 8px; }
+.col { background: var(--side); border-radius: 10px; padding: 8px; min-height: 180px; display: flex; flex-direction: column; gap: 8px; }
+.col.today { box-shadow: inset 0 0 0 1.5px var(--blue); }
+.col-head { display: flex; align-items: center; gap: 6px; padding: 2px 2px 0; }
+.col-head .date { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.col.today .col-head .date { color: var(--blue); font-weight: 600; }
+.bcard { background: var(--page); border-radius: 8px; padding: 6px 8px; box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 0 0 1px var(--line); }
+.bcard .item { display: flex; gap: 8px; align-items: flex-start; padding: 4px 2px; border-radius: 5px; cursor: pointer; font-size: 13px; line-height: 1.35; }
+.bcard .item:hover { background: var(--hover); }
+.bcard .check { width: 15px; height: 15px; margin-top: 1px; }
+.bcard .check span { border-radius: 4px; }
+.bcard .check input:checked + span::after { width: 3px; height: 7px; }
+.bcard .item.done .t { color: var(--muted); text-decoration: line-through; }
+.bcard .s { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; font-size: 12px; color: var(--muted); }
+.bcard .s .tag { height: 18px; font-size: 11px; padding: 0 5px; }
+.bcard .late { color: var(--red); font-weight: 500; }
+.bcard .foot { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 500; color: var(--muted); }
+.bcard .foot i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.col-add { display: flex; align-items: center; gap: 5px; border: 0; background: none; color: var(--muted); padding: 4px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.col-add:hover { background: var(--hover); color: var(--text); }
+.col-add svg.i { width: 14px; height: 14px; }
+
+/* Table view */
+.table-wrap { overflow-x: auto; }
+.dtable { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dtable th { text-align: left; font-weight: 500; font-size: 13px; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.dtable td { padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+.dtable td.cb { width: 30px; padding-right: 0; }
+.dtable td.title { white-space: normal; min-width: 200px; font-weight: 500; }
+.dtable tr.item { cursor: pointer; }
+.dtable tr.item:hover td { background: var(--hover); }
+.dtable tr.is-done td.title { color: var(--muted); }
+.dtable .num { text-align: right; font-variant-numeric: tabular-nums; }
+.dtable .due-red { color: var(--red); }
+.dtable .group-row td { border-bottom: 0; padding: 20px 0 4px; }
+.dtable .group-row:first-child td { padding-top: 6px; }
+.group-btn { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; cursor: pointer; font-weight: 600; font-size: 15px; padding: 3px 6px 3px 2px; border-radius: 6px; }
+.group-btn:hover { background: var(--hover); }
+.group-btn .n, .group-btn .avg { font-weight: 400; font-size: 13px; color: var(--muted); }
+.group-btn svg.i { width: 14px; height: 14px; color: var(--muted); }
+.dtable .sum-row td { border-bottom: 0; font-size: 12.5px; color: var(--muted); padding-top: 4px; }
+
+/* File icons: small colored squares with a letter (D = Doc, S = Sheet, W = Word...) */
+.fi {
+  width: 18px; height: 18px; border-radius: 4px; display: inline-grid; place-items: center; flex: none;
+  background: var(--k); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 1;
+}
+.fi.lg { width: 30px; height: 30px; border-radius: 8px; font-size: 14px; }
+.fchip {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; max-width: 190px; padding: 0 7px 0 3px;
+  border: 0; border-radius: 4px; background: var(--hover); color: var(--text); font-size: 12px; cursor: pointer;
+}
+.fchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fchip .fi { width: 14px; height: 14px; font-size: 8.5px; border-radius: 3px; }
+.fchip:hover { background: var(--blue-soft); }
+
+/* Assignment sheet: files + notes page */
+.sheet { width: min(700px, 100%); max-height: 86vh; overflow-y: auto; }
+.sheet-h { display: flex; align-items: center; gap: 8px; margin: 22px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.sheet-h svg.i { width: 15px; height: 15px; }
+.sheet-h .tip { margin-left: auto; font-weight: 400; font-size: 12px; }
+.file-row { display: flex; align-items: center; gap: 10px; padding: 5px 8px; margin: 0 -8px; border-radius: 7px; }
+.file-row:hover { background: var(--hover); }
+.file-row .nm { flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-row .nm:hover { color: var(--blue); text-decoration: underline; }
+.file-row .k { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.attach-line { display: flex; gap: 8px; margin-top: 6px; }
+.attach-line input { flex: 1; min-width: 0; }
+.new-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.new-files .lbl { font-size: 13px; color: var(--muted); margin-right: 2px; }
+.newf {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 6px;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--page); cursor: pointer; font-size: 13px; font-weight: 500;
+}
+.newf:hover { background: var(--hover); }
+.hint { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--blue-soft); font-size: 13px; }
+.pick { margin-top: 10px; }
+.pick summary { cursor: pointer; font-size: 13px; font-weight: 500; color: var(--blue); width: max-content; }
+.pick-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; }
+.pick-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-row .t { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+/* Notes editor (Notion-style blocks) */
+.editor { min-height: 70px; padding: 2px 0 10px; }
+.class-editor { min-height: 50vh; padding-top: 6px; }
+.blk { display: flex; align-items: flex-start; gap: 8px; padding: 2px 0; }
+.btxt { flex: 1; min-width: 0; outline: none; white-space: pre-wrap; word-break: break-word; min-height: 1.45em; }
+.btxt:empty:focus::before, .blk.only .btxt:empty::before { content: attr(data-ph); color: var(--muted); opacity: .7; pointer-events: none; }
+.b-h1 .btxt { font-size: 22px; font-weight: 700; letter-spacing: -.015em; line-height: 1.3; margin-top: 12px; }
+.b-h2 .btxt { font-size: 17px; font-weight: 600; line-height: 1.35; margin-top: 8px; }
+.bul { width: 16px; flex: none; text-align: center; }
+.bul::before { content: "•"; font-size: 18px; line-height: 1.15; }
+.bchk {
+  width: 16px; height: 16px; flex: none; margin-top: 3px; border-radius: 4px; border: 1.6px solid var(--muted);
+  display: grid; place-items: center; cursor: pointer;
+}
+.bchk svg.i { width: 12px; height: 12px; stroke: #fff; stroke-width: 3; }
+.blk.checked .bchk { background: var(--blue); border-color: var(--blue); }
+.blk.checked .btxt { color: var(--muted); text-decoration: line-through; }
+
+/* Recent files */
+.rgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.rcard {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px; text-align: left;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--page); cursor: pointer;
+}
+.rcard:hover { background: var(--hover); }
+.rcard .top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rcard .nm { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcard .mt, .rrow .mt { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rrow { display: flex; align-items: center; gap: 12px; padding: 8px; margin: 0 -8px; border-radius: 8px; cursor: pointer; }
+.rrow:hover { background: var(--hover); }
+.rrow .main { flex: 1; min-width: 0; }
+.rrow .nm { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rrow .mt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.rrow .mt svg.i, .rcard .mt svg.i { width: 13px; height: 13px; vertical-align: -2px; }
+.rrow select { height: 28px; font-size: 13px; max-width: 170px; }
+.acct { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.acct .logo { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-weight: 700; flex: none; }
+.acct-btns { display: flex; gap: 6px; flex: none; }
+.setting p.err { color: var(--red); }
+.setting input.wide { width: 290px; max-width: 100%; }
+.setting.wrap { flex-wrap: wrap; }
+code.copy { font-size: 12px; padding: 1px 6px; border-radius: 5px; background: var(--hover); cursor: pointer; word-break: break-all; }
+code.copy:hover { background: var(--blue-soft); }
+@media (max-width: 1080px) { .rgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .rgrid { grid-template-columns: 1fr; } .rrow select { display: none; } }
+
+/* ===== CSS 5. RESPONSIVE ===== */
+@media (max-width: 1080px) {
+  .page { padding: 36px 36px 90px; }
+  .cal { grid-template-columns: 1fr; gap: 28px; }
+}
+@media (max-width: 860px) {
+  /* Sidebar turns into a bottom tab bar; the class list is on the Classes page instead */
+  .app { grid-template-columns: 1fr; }
+  .sidebar {
+    position: fixed; top: auto; bottom: 0; left: 0; right: 0; height: auto; z-index: 40;
+    flex-direction: row; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line);
+    background: color-mix(in srgb, var(--side) 92%, transparent); backdrop-filter: blur(14px);
+  }
+  .brand, .nav-heading, #classNav, .side-foot .theme { display: none; }
+  .nav-group, .side-foot { flex-direction: row; margin: 0; padding: 0; gap: 0; }
+  .nav-group { flex: 6; } .side-foot { flex: 1; }
+  .nav-item { flex: 1; flex-direction: column; gap: 2px; font-size: 10.5px; padding: 5px 2px; min-height: 0; text-align: center; position: relative; }
+  .nav-item .n, .nav-item .timer-n { display: none; }
+  .nav-item .red-n { position: absolute; top: 1px; left: 52%; margin: 0; min-width: 17px; height: 17px; font-size: 10.5px; }
+  .page { padding: 26px 18px 110px; }
+  .page-sub { margin-left: 0; }
+  #toasts { bottom: 88px; }
+}
+@media (max-width: 600px) {
+  .page-head h1 { font-size: 26px; }
+  .page-head .actions .label { display: none; }
+  .cal-cell { min-height: 50px; }
+  .cal-item { font-size: 0; gap: 0; display: inline-flex; }
+  .cal-item span { display: none; }
+  .class-progress { grid-template-columns: 110px 1fr 50px; }
+  .row .del { opacity: 1; }
+  .sheet-fields { grid-template-columns: 1fr; gap: 4px; }
+  .sheet-fields > span { margin-top: 8px; }
+  .summary { gap: 8px 24px; }
+}
+@media (hover: none) { .row .del { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+
+<body>
+<div class="app">
+  <!-- Sidebar. Glyph icons are filled in by JavaScript (see GLYPHS). -->
+  <aside class="sidebar">
+    <div class="brand"><span data-glyph="logo" style="color:var(--blue)"></span>Homework Hub</div>
+    <nav class="nav-group" aria-label="Pages">
+      <button class="nav-item" data-view="today"><span data-glyph="star" style="color:var(--yellow)"></span><span>Today</span><span class="red-n" id="navOverdue" hidden></span><span class="n" id="navToday"></span></button>
+      <button class="nav-item" data-view="assignments"><span data-glyph="tray" style="color:var(--blue)"></span><span>Assignments</span><span class="n" id="navActive"></span></button>
+      <button class="nav-item" data-view="calendar"><span data-glyph="calendar" style="color:var(--red)"></span><span>Calendar</span></button>
+      <button class="nav-item" data-view="recent"><span data-glyph="files" style="color:#d6458b"></span><span>Recent files</span></button>
+      <button class="nav-item" data-view="timer"><span data-glyph="clock" style="color:var(--orange)"></span><span>Focus</span><span class="timer-n" id="navTimer"></span></button>
+      <button class="nav-item" data-view="gpa"><span data-glyph="chart" style="color:var(--green)"></span><span>GPA</span></button>
+      <button class="nav-item" data-view="achievements"><span data-glyph="medal" style="color:var(--purple)"></span><span>Achievements</span></button>
+    </nav>
+    <div class="nav-heading">Classes <button class="icon-btn" data-action="goto" data-view="classes" title="Manage classes" aria-label="Manage classes" data-line="plus"></button></div>
+    <div class="nav-group" id="classNav"></div>
+    <div class="side-foot">
+      <button class="nav-item" data-view="settings"><span data-glyph="gear" style="color:var(--gray)"></span><span>Settings</span></button>
+      <button class="icon-btn theme" data-action="theme" id="themeBtn" title="Toggle dark mode" aria-label="Toggle dark mode"></button>
+    </div>
+  </aside>
+
+  <main id="view" aria-live="polite"></main>
+</div>
+
+<!-- Add / edit assignment sheet -->
+<div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-label="Assignment">
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<!-- Pop-up messages -->
+<div id="toasts" aria-live="polite"></div>
+
+<!-- Hidden file picker for importing a backup -->
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   JS 1. STORAGE
+   All app data lives in one object called `data`. We save it to
+   localStorage as JSON every time something changes.
+   ===================================================================== */
+const STORAGE_KEY = 'homeworkHub.v1';
+
+const TYPES = ['Homework', 'Test', 'Quiz', 'Project', 'Essay', 'Lab', 'Reading', 'Other'];
+const PRIORITIES = ['High', 'Medium', 'Low'];
+const STAGES = ['Not started', 'In progress', 'Submitted', 'Graded'];
+const DONE_STAGES = ['Submitted', 'Graded'];   // these count as "done"
+const COLOR_PRESETS = ['#2f6fde', '#8a5bd6', '#d6458b', '#e5484d', '#e8780c', '#d9a400', '#2f9e62', '#12a594', '#0b8fc4', '#7c7f88'];
+
+/** Kinds of files you can attach. `make` opens a brand-new blank file. */
+const KINDS = {
+  gdoc:    { label: 'Google Doc',    short: 'Doc',        color: '#4285f4', letter: 'D', make: 'https://docs.new' },
+  gsheet:  { label: 'Google Sheet',  short: 'Sheet',      color: '#0f9d58', letter: 'S', make: 'https://sheets.new' },
+  gslides: { label: 'Google Slides', short: 'Slides',     color: '#e8a400', letter: 'P', make: 'https://slides.new' },
+  word:    { label: 'Word',          short: 'Word',       color: '#2b579a', letter: 'W', make: 'https://word.new' },
+  excel:   { label: 'Excel',         short: 'Excel',      color: '#217346', letter: 'X', make: 'https://excel.new' },
+  ppt:     { label: 'PowerPoint',    short: 'PowerPoint', color: '#c43e1c', letter: 'P', make: 'https://powerpoint.new' },
+  gdrive:  { label: 'Drive file',    color: '#5f6368', letter: 'G' },
+  link:    { label: 'Link',          color: '#7c7f88', letter: '↗' }
+};
+const MAKEABLE = ['gdoc', 'gsheet', 'gslides', 'word', 'excel', 'ppt'];
+
+/** Work out what kind of file a link (or a Google/Microsoft file type) points to. */
+function kindOf(url, mime = '') {
+  const u = String(url || '').toLowerCase();
+  if (mime.includes('google-apps.document') || u.includes('docs.google.com/document')) return 'gdoc';
+  if (mime.includes('google-apps.spreadsheet') || u.includes('docs.google.com/spreadsheets')) return 'gsheet';
+  if (mime.includes('google-apps.presentation') || u.includes('docs.google.com/presentation')) return 'gslides';
+  if (mime.includes('wordprocessingml') || mime === 'application/msword' || /\/:w:\/|\.docx?\b/.test(u)) return 'word';
+  if (mime.includes('spreadsheetml') || mime === 'application/vnd.ms-excel' || /\/:x:\/|\.xlsx?\b/.test(u)) return 'excel';
+  if (mime.includes('presentationml') || mime === 'application/vnd.ms-powerpoint' || /\/:p:\/|\.pptx?\b/.test(u)) return 'ppt';
+  if (u.includes('drive.google.com')) return 'gdrive';
+  return 'link';
+}
+
+/** The shape of a brand-new, empty save file. */
+function defaultData() {
+  return {
+    assignments: [],   // { id, title, subjectId, type, due:'YYYY-MM-DD', time:'HH:MM', priority, notes, done, completedAt, created }
+    subjects: [        // { id, name, color }  (shown as "Classes")
+      { id: 's-math', name: 'Math', color: '#2f6fde' },
+      { id: 's-eng', name: 'English', color: '#8a5bd6' },
+      { id: 's-sci', name: 'Science', color: '#2f9e62' },
+      { id: 's-hist', name: 'History', color: '#e8780c' }
+    ],
+    courses: [],       // GPA rows: { id, name, grade, credits, level }
+    settings: {
+      dark: window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches,
+      soonHours: 48,   // "due soon" warning window
+      assignView: 'list',  // Assignments page view: list | board | table
+      work: 25, short: 5, long: 15,  // Pomodoro lengths in minutes
+      sound: true,
+      // Chromebook reminders
+      remBefore: true, remBeforeTime: '19:00',   // the night before
+      remMorning: true, remMorningTime: '07:00', // the morning it's due
+      remHour: true,                             // 1 hour before (only when a time is set)
+      // Google / Microsoft sign-in (see SETUP.md)
+      googleClientId: '', msClientId: ''
+    },
+    stats: { pomodoros: 0, focusMinutes: 0, pomoLog: {} },
+    badges: {},        // badgeId -> timestamp earned
+    recent: [],        // files opened from Homework Hub: { url, name, kind, time, src:'local' }
+    accounts: { google: cleanAccount(null, 'google'), ms: cleanAccount(null, 'ms') }  // { connected, email, files:[...], at, err }
+  };
+}
+
+/** Load saved data, filling in anything missing with defaults. */
+function loadData() {
+  const base = defaultData();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return base;
+    return mergeData(base, JSON.parse(raw));
+  } catch (err) {
+    console.warn('Could not load saved data, starting fresh.', err);
+    return base;
+  }
+}
+
+/** Combine saved/imported data with defaults so older saves keep working. */
+function mergeData(base, saved) {
+  return {
+    assignments: Array.isArray(saved.assignments) ? saved.assignments.map(cleanAssignment).filter(Boolean) : base.assignments,
+    subjects: Array.isArray(saved.subjects)
+      ? saved.subjects.filter(s => s && s.id).map(s => ({ id: String(s.id), name: String(s.name || 'Untitled'), color: safeColor(s.color), page: cleanPage(s.page) }))
+      : base.subjects,
+    courses: Array.isArray(saved.courses) ? saved.courses.filter(c => c && c.id) : base.courses,
+    settings: Object.assign(base.settings, saved.settings || {}),
+    stats: Object.assign(base.stats, saved.stats || {}),
+    badges: Object.assign({}, saved.badges || {}),
+    recent: Array.isArray(saved.recent) ? cleanFiles(saved.recent).map((f, i) => ({ ...f, time: Number(saved.recent[i].time) || 0, src: 'local' })) : [],
+    accounts: {
+      google: cleanAccount(saved.accounts && saved.accounts.google, 'google'),
+      ms: cleanAccount(saved.accounts && saved.accounts.ms, 'ms')
+    }
+  };
+}
+
+/** Notes pages are a list of blocks: { t: 'p' | 'h1' | 'h2' | 'todo' | 'ul', x: text, c: checked } */
+const BLOCK_TYPES = ['p', 'h1', 'h2', 'todo', 'ul'];
+function cleanPage(p) {
+  if (!Array.isArray(p)) return [];
+  return p.filter(b => b && typeof b.x === 'string').map(b => ({ t: BLOCK_TYPES.includes(b.t) ? b.t : 'p', x: b.x, c: !!b.c }));
+}
+/** Attached / recent files: { id, url, name, kind }. Only real web links are kept. */
+function cleanFiles(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(f => f && /^https?:\/\//i.test(f.url || '')).map(f => {
+    const kind = KINDS[f.kind] ? f.kind : kindOf(f.url);
+    const id = f.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    return { id: String(id), url: String(f.url), name: String(f.name || KINDS[kind].label), kind };
+  });
+}
+function cleanAccount(a, src) {
+  a = a && typeof a === 'object' ? a : {};
+  const files = Array.isArray(a.files) ? cleanFiles(a.files).map((f, i) => ({ ...f, time: Number(a.files[i].time) || 0, src })) : [];
+  return { connected: !!a.connected, email: String(a.email || ''), files, at: Number(a.at) || 0, err: String(a.err || ''), busy: false };
+}
+/** Plain text of a notes page (used for search and the one-line preview under a row). */
+const pageText = page => page.map(b => b.x.trim()).filter(Boolean).join('\n');
+
+/** Make sure an assignment object has every field and safe values. */
+function cleanAssignment(a) {
+  if (!a || !a.id || !a.title || !/^\d{4}-\d{2}-\d{2}$/.test(a.due)) return null;
+  // Keep the status and the done checkbox in agreement
+  const done = !!a.done;
+  let stage = STAGES.includes(a.stage) ? a.stage : (done ? 'Submitted' : 'Not started');
+  if (done && !DONE_STAGES.includes(stage)) stage = 'Submitted';
+  if (!done && DONE_STAGES.includes(stage)) stage = 'Not started';
+  // Older saves had plain-text notes: turn each line into a notes block
+  const page = Array.isArray(a.page) ? cleanPage(a.page)
+    : String(a.notes || '').split('\n').filter(x => x.trim()).map(x => ({ t: 'p', x, c: false }));
+  return {
+    page,
+    files: cleanFiles(a.files),
+    rem: a.rem && typeof a.rem === 'object' ? a.rem : {},  // which reminders already went off
+    stage,
+    grade: numOrNull(a.grade),     // percent, e.g. 92
+    weight: numOrNull(a.weight),   // percent of the class grade, e.g. 15
+    id: String(a.id),
+    title: String(a.title),
+    subjectId: a.subjectId ? String(a.subjectId) : '',
+    type: TYPES.includes(a.type) ? a.type : 'Homework',
+    due: a.due,
+    time: /^\d{2}:\d{2}$/.test(a.time || '') ? a.time : '',
+    priority: PRIORITIES.includes(a.priority) ? a.priority : 'Medium',
+    notes: pageText(page),
+    done,
+    completedAt: a.completedAt || null,
+    created: a.created || Date.now()
+  };
+}
+
+/** A number, or null when the value is blank or not a number. */
+function numOrNull(v) {
+  if (v === '' || v === null || v === undefined) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+let data = loadData();
+let saveWarned = false;
+
+/** Save everything and check whether any new badges were earned. */
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (err) {
+    if (!saveWarned) toast("Couldn't save. Browser storage is full or blocked.", 6000);
+    saveWarned = true;
+  }
+  checkBadges();
+}
+
+/* =====================================================================
+   JS 2. HELPERS
+   ===================================================================== */
+const $ = (sel, root = document) => root.querySelector(sel);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/**
+ * Colored glyphs for the sidebar and page titles (24×24).
+ * ".f" parts are filled with the icon color, ".w" parts are cut-out lines.
+ */
+const GLYPHS = {
+  logo: '<rect class="f" x="3" y="3" width="18" height="18" rx="5"/><path class="w" d="M7.5 12.3l3 3 6-6.3"/>',
+  star: '<path class="f" d="M12 2.6l2.9 5.9 6.4.9-4.7 4.5 1.1 6.4L12 17.3l-5.7 3 1.1-6.4-4.7-4.5 6.4-.9z"/>',
+  tray: '<rect class="f" x="3" y="3.5" width="18" height="17" rx="4"/><path class="w" d="M7.5 9h9M7.5 12.5h9M7.5 16h5"/>',
+  calendar: '<rect class="f" x="3" y="4" width="18" height="17" rx="4"/><path class="w" d="M3.5 9.5h17"/><circle class="w" cx="8.5" cy="14.5" r=".6"/><circle class="w" cx="12" cy="14.5" r=".6"/><circle class="w" cx="15.5" cy="14.5" r=".6"/>',
+  clock: '<circle class="f" cx="12" cy="12" r="9.5"/><path class="w" d="M12 7v5.3l3.3 2"/>',
+  chart: '<rect class="f" x="3" y="3" width="18" height="18" rx="4"/><path class="w" d="M8 16.5v-3M12 16.5v-8M16 16.5v-5.5"/>',
+  files: '<path class="f" d="M7 2.5h7.2l5.3 5.3V18a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V5.5a3 3 0 0 1 3-3z"/><path class="w" d="M8 12.5h8M8 16.2h5.5"/>',
+  medal: '<path class="f" d="M8 13.5 6.6 22l5.4-3 5.4 3-1.4-8.5z"/><circle class="f" cx="12" cy="9" r="6.5"/><path class="w" d="M12 6.2l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L9.1 8.3l2-.3z"/>',
+  gear: '<rect class="f" x="3" y="3" width="18" height="18" rx="4"/><path class="w" d="M7 8.5h3M14 8.5h3M7 15.5h7M17 15.5h0"/><circle class="w" cx="12" cy="8.5" r="1.6"/><circle class="w" cx="15.8" cy="15.5" r="1.6"/>'
+};
+const glyph = name => `<svg class="g" viewBox="0 0 24 24" aria-hidden="true">${GLYPHS[name] || ''}</svg>`;
+
+/** Simple line icons for buttons. */
+const LINES = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  trash: '<path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l.9 12.5h9.2L17.5 7M9.5 7V4.5h5V7"/>',
+  left: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+  right: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
+  down: '<path d="M5.5 9.5 12 16l6.5-6.5"/>',
+  list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r=".9"/><circle cx="4.8" cy="12" r=".9"/><circle cx="4.8" cy="17.5" r=".9"/>',
+  board: '<rect x="3.5" y="4.5" width="5" height="15" rx="1.5"/><rect x="9.5" y="4.5" width="5" height="10" rx="1.5"/><rect x="15.5" y="4.5" width="5" height="12.5" rx="1.5"/>',
+  table: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/>',
+  moon: '<path d="M20 13.8A8 8 0 1 1 10.2 4a6.3 6.3 0 0 0 9.8 9.8z"/>',
+  sun: '<circle cx="12" cy="12" r="3.8"/><path d="M12 3v1.8M12 19.2V21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M3 12h1.8M19.2 12H21M5.6 18.4l1.3-1.3M17.1 6.9l1.3-1.3"/>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9"/><path d="M19.5 4.5V9H15"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  pause: '<path d="M9 5.5v13M15 5.5v13"/>',
+  clip: '<path d="M20 11.5l-7.7 7.7a5 5 0 0 1-7.1-7.1l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3"/>',
+  x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  pen: '<path d="M4.5 19.5h4l10-10a2.8 2.8 0 0 0-4-4l-10 10z"/>',
+  doc: '<path d="M7 3.5h7l4.5 4.5v11a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M9 12.5h6M9 16h4"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
+};
+const line = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${LINES[name] || ''}</svg>`;
+
+/** Escape text before putting it into HTML (prevents broken layouts / code injection). */
+function esc(str) {
+  return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+/** Only allow real hex colors like #a1b2c3. */
+function safeColor(c) { return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#7c7f88'; }
+
+/** Date -> 'YYYY-MM-DD' using the local time zone. */
+function ymd(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+/** 'YYYY-MM-DD' -> Date at local midnight. */
+function parseYmd(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
+const todayStr = () => ymd(new Date());
+function addDays(date, n) { const d = new Date(date); d.setDate(d.getDate() + n); return d; }
+const daysFromToday = s => Math.round((parseYmd(s) - parseYmd(todayStr())) / 864e5);
+
+/** When exactly is an assignment due? (No time given = end of that day.) */
+function dueDate(a) {
+  const d = parseYmd(a.due);
+  const [h, m] = (a.time || '23:59').split(':').map(Number);
+  d.setHours(h, m, 0, 0);
+  return d;
+}
+function fmtTime(a) { return a.time ? dueDate(a).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ''; }
+
+/** Friendly due label, e.g. "Today 3:00 PM" or "Fri, Dec 12". */
+function fmtDue(a) {
+  const n = daysFromToday(a.due);
+  const label = n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday'
+    : parseYmd(a.due).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return a.time ? `${label} ${fmtTime(a)}` : label;
+}
+
+/** Countdown text like "2d 4h left" or "3h late". */
+function countdown(a) {
+  const ms = dueDate(a) - Date.now();
+  const abs = Math.abs(ms);
+  const d = Math.floor(abs / 864e5), h = Math.floor(abs % 864e5 / 36e5), m = Math.floor(abs % 36e5 / 6e4);
+  const text = d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+  return ms < 0 ? `${text} late` : `${text} left`;
+}
+
+function plural(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
+
+/** Show a short message at the bottom of the screen. */
+function toast(msg, ms = 2800) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+/* =====================================================================
+   JS 3. ASSIGNMENT LOGIC
+   ===================================================================== */
+const subjectById = id => data.subjects.find(s => s.id === id);
+const PRIORITY_ORDER = { High: 0, Medium: 1, Low: 2 };
+const PRIORITY_MARK = { High: '!!!', Medium: '!!', Low: '' }; // low priority gets no mark
+
+/* Notion-style colored tags. Each type and status has a soft color. */
+const TYPE_COLOR = { Homework: 'gray', Test: 'red', Quiz: 'orange', Project: 'purple', Essay: 'blue', Lab: 'green', Reading: 'brown', Other: 'gray' };
+const STAGE_COLOR = { 'Not started': 'gray', 'In progress': 'blue', Submitted: 'purple', Graded: 'green' };
+const DAY_COLOR = ['blue', 'brown', 'purple', 'orange', 'pink', 'green', 'yellow']; // Monday first; today's column is always red
+
+function tag(text, color, dot = false) {
+  return `<span class="tag t-${color} ${dot ? 'dot' : ''}">${esc(text)}</span>`;
+}
+
+/**
+ * A class's running grade from its graded assignments.
+ * If every graded assignment has a weight, the weights are used;
+ * otherwise each graded assignment counts the same.
+ */
+function classGrade(subjectId) {
+  const graded = data.assignments.filter(a => a.subjectId === subjectId && a.grade !== null);
+  if (!graded.length) return null;
+  const weighted = graded.every(a => a.weight > 0);
+  let total = 0, sum = 0;
+  graded.forEach(a => {
+    const w = weighted ? a.weight : 1;
+    total += w;
+    sum += a.grade * w;
+  });
+  return sum / total;
+}
+
+/** 93.4 -> "A" on the usual high school scale. */
+function letterFor(pct) {
+  const cutoffs = [[97, 'A+'], [93, 'A'], [90, 'A-'], [87, 'B+'], [83, 'B'], [80, 'B-'], [77, 'C+'], [73, 'C'], [70, 'C-'], [67, 'D+'], [63, 'D'], [60, 'D-']];
+  const hit = cutoffs.find(([min]) => pct >= min);
+  return hit ? hit[1] : 'F';
+}
+const fmtPct = n => (Math.round(n * 10) / 10) + '%';
+
+/** done | overdue | today | soon (inside the warning window) | upcoming */
+function status(a) {
+  if (a.done) return 'done';
+  const ms = dueDate(a) - Date.now();
+  if (ms < 0) return 'overdue';
+  if (a.due === todayStr()) return 'today';
+  if (ms < data.settings.soonHours * 36e5) return 'soon';
+  return 'upcoming';
+}
+
+/** Sort: unfinished first, then by due date (ties broken by priority). */
+function byDue(a, b) {
+  if (a.done !== b.done) return a.done ? 1 : -1;
+  return dueDate(a) - dueDate(b) || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
+}
+
+/** Numbers used across the Today page and the badges. */
+function summary() {
+  const all = data.assignments;
+  const active = all.filter(a => !a.done);
+  const weekEnd = addDays(new Date(), 7);
+  const s = {
+    total: all.length,
+    active: active.length,
+    done: all.length - active.length,
+    overdue: active.filter(a => status(a) === 'overdue').length,
+    today: active.filter(a => status(a) === 'today').length,
+    week: active.filter(a => { const d = dueDate(a); return d >= new Date() && d <= weekEnd; }).length,
+    early: all.filter(a => a.done && a.completedAt && a.completedAt <= dueDate(a).getTime() - 864e5).length,
+    bigWins: all.filter(a => a.done && a.priority === 'High' && (a.type === 'Test' || a.type === 'Project')).length
+  };
+  Object.assign(s, streakInfo());
+  return s;
+}
+
+/**
+ * Streak = number of days in a row you completed at least one assignment.
+ * The current streak still counts if your last completion was yesterday.
+ */
+function streakInfo() {
+  const days = new Set(data.assignments.filter(a => a.done && a.completedAt).map(a => ymd(new Date(a.completedAt))));
+  let current = 0;
+  let d = new Date();
+  if (!days.has(ymd(d))) d = addDays(d, -1);
+  while (days.has(ymd(d))) { current++; d = addDays(d, -1); }
+
+  let best = 0, run = 0, prev = null;
+  [...days].sort().forEach(s => {
+    const dt = parseYmd(s);
+    run = prev && Math.round((dt - prev) / 864e5) === 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = dt;
+  });
+  return { streak: current, best, days };
+}
+
+function toggleDone(id, done) {
+  const a = data.assignments.find(x => x.id === id);
+  if (!a) return;
+  a.done = done;
+  a.completedAt = done ? Date.now() : null;
+  if (done && !DONE_STAGES.includes(a.stage)) a.stage = 'Submitted';
+  if (!done) a.stage = 'Not started';
+  save();
+  if (done) toast(CHEERS[Math.floor(Math.random() * CHEERS.length)]);
+  // Short pause so you see the box tick before the row moves
+  setTimeout(render, done ? 350 : 0);
+}
+
+function deleteAssignment(id) {
+  const a = data.assignments.find(x => x.id === id);
+  if (!a || !confirm(`Delete "${a.title}"? This can't be undone.`)) return;
+  data.assignments = data.assignments.filter(x => x.id !== id);
+  save();
+  toast('Assignment deleted');
+  render();
+}
+
+/* =====================================================================
+   JS 4. RENDERING
+   `render()` redraws the sidebar counts and the current page.
+   Each page has its own function that returns an HTML string.
+   ===================================================================== */
+const VIEWS = {
+  today:        renderToday,
+  assignments:  renderAssignments,
+  calendar:     renderCalendar,
+  recent:       renderRecent,
+  timer:        renderTimer,
+  gpa:          renderGpa,
+  achievements: renderAchievements,
+  classes:      renderClasses,
+  settings:     renderSettings
+};
+const SHORTCUT_ORDER = ['today', 'assignments', 'calendar', 'recent', 'timer', 'gpa', 'achievements', 'classes', 'settings'];
+
+// Page state that doesn't need saving
+let currentView = 'today';
+const filters = { subject: 'all', status: 'active', priority: 'all', q: '', sort: 'due' };
+let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let calSelected = todayStr();
+let quoteIndex = Math.floor(Date.now() / 864e5); // changes daily
+let classNotes = false; // showing a class's Notes tab instead of its assignments
+
+function render() {
+  $('#view').innerHTML = VIEWS[currentView]();
+  const notesFor = currentView === 'assignments' && classNotes ? subjectById(filters.subject) : null;
+  if (notesFor && !Array.isArray(notesFor.page)) notesFor.page = [];
+  if (notesFor) mountEditor($('#classEditor'), notesFor.page, saveSoon, 'Class notes… type # for a heading, [] for a checklist, - for a bullet');
+  else if (currentView === 'assignments') renderList();
+  if (currentView === 'gpa') updateGpaResults();
+  if (currentView === 'timer') updateTimerUI();
+  renderSidebar();
+}
+
+function go(view) {
+  currentView = view;
+  render();
+  window.scrollTo(0, 0);
+}
+
+/** Sidebar counts and the list of classes. */
+function renderSidebar() {
+  const s = summary();
+  const viewingClass = currentView === 'assignments' && subjectById(filters.subject) ? filters.subject : null;
+  document.querySelectorAll('.nav-item[data-view]').forEach(b => {
+    const on = b.dataset.view === currentView && !viewingClass;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  $('#navOverdue').hidden = !s.overdue;
+  $('#navOverdue').textContent = s.overdue;
+  $('#navToday').textContent = s.today || '';
+  $('#navActive').textContent = s.active || '';
+
+  $('#classNav').innerHTML = data.subjects.map(sub => {
+    const n = data.assignments.filter(a => a.subjectId === sub.id && !a.done).length;
+    return `<button class="nav-item ${viewingClass === sub.id ? 'active' : ''}" data-action="goto-subject" data-id="${sub.id}">
+      <span class="class-dot" style="--c:${sub.color}"><i></i></span><span>${esc(sub.name)}</span><span class="n">${n || ''}</span></button>`;
+  }).join('');
+}
+
+/** Page title row: colored glyph, title, optional buttons on the right. */
+function pageHead(glyphName, color, title, actions = newButton()) {
+  return `<div class="page-head"><span style="color:${color};display:flex">${glyph(glyphName)}</span><h1>${esc(title)}</h1><div class="actions">${actions}</div></div>`;
+}
+function newButton(date = '') {
+  return `<button class="btn text" data-action="new" ${date ? `data-date="${date}"` : ''} title="New assignment (N)">${line('plus')}<span class="label">New assignment</span></button>`;
+}
+
+/**
+ * One assignment row.
+ * opts.showDate: include the due date (left out inside day groups, where the heading already says it)
+ */
+function rowHTML(a, opts = {}) {
+  const sub = subjectById(a.subjectId);
+  const st = status(a);
+  const color = sub ? sub.color : 'var(--gray)';
+  const meta = [
+    sub ? `<span class="subj">${esc(sub.name)}</span>` : '',
+    tag(a.type, TYPE_COLOR[a.type]),
+    a.stage === 'In progress' ? tag('In progress', 'blue', true) : '',
+    a.grade !== null ? tag(`Graded ${fmtPct(a.grade)}`, 'green') : '',
+    opts.showDate === false ? (a.time ? `<span>${fmtTime(a)}</span>` : '') : `<span>${fmtDue(a)}</span>`,
+    // Attached files: click one to open it straight from the list
+    a.files.slice(0, 3).map(fileChip).join(''),
+    a.files.length > 3 ? `<span>+${a.files.length - 3}</span>` : ''
+  ].join('');
+  return `
+  <div class="row ${a.done ? 'is-done' : ''}" data-open="${a.id}" tabindex="0" style="--c:${color}">
+    <label class="check" title="${a.done ? 'Mark as not done' : 'Mark as done'}">
+      <input type="checkbox" data-change="toggle" data-id="${a.id}" ${a.done ? 'checked' : ''} aria-label="Done: ${esc(a.title)}">
+      <span></span>
+    </label>
+    <div class="row-main">
+      <div class="row-title">${esc(a.title)}${PRIORITY_MARK[a.priority] ? `<span class="prio ${a.priority}" title="${a.priority} priority">${PRIORITY_MARK[a.priority]}</span>` : ''}</div>
+      <div class="row-meta">${meta}</div>
+      ${a.notes ? `<div class="row-notes">${esc(a.notes)}</div>` : ''}
+    </div>
+    <div class="row-due ${st}">${a.done ? 'Done' : countdown(a)}</div>
+    <button class="icon-btn del" data-action="delete" data-id="${a.id}" title="Delete" aria-label="Delete ${esc(a.title)}">${line('trash')}</button>
+  </div>`;
+}
+const rows = (items, opts) => items.map(a => rowHTML(a, opts)).join('');
+
+/** A blue section heading followed by rows. */
+function section(title, items, opts = {}) {
+  return `<div class="section">
+    <div class="section-head ${opts.red ? 'red' : ''}">${title}${items.length ? `<span class="n">${items.length}</span>` : ''}${opts.right || ''}</div>
+    ${items.length ? rows(items, opts) : `<div class="empty">${opts.empty || 'Nothing here.'}</div>`}
+  </div>`;
+}
+
+/** Group rows under big day numbers: "7  Tomorrow", "9  Wednesday". */
+function dayGroups(items) {
+  const byDay = {};
+  items.forEach(a => (byDay[a.due] = byDay[a.due] || []).push(a));
+  return Object.keys(byDay).sort().map(key => {
+    const d = parseYmd(key);
+    const n = daysFromToday(key);
+    const name = n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : d.toLocaleDateString(undefined, n < 7 ? { weekday: 'long' } : { weekday: 'long', month: 'short' });
+    return `<div class="day">
+      <div class="day-head ${n === 0 ? 'today' : ''}"><b>${d.getDate()}</b><span>${name}</span></div>
+      ${rows(byDay[key].sort(byDue), { showDate: false })}
+    </div>`;
+  }).join('');
+}
+
+/* ---------- Today (dashboard) ---------- */
+const QUOTES = [
+  'Small steps every day add up.',
+  "You don't have to be perfect. Just keep going.",
+  'Future you will be glad you started now.',
+  'One assignment at a time.',
+  'Progress beats perfection.',
+  'Your effort today is your grade tomorrow.',
+  'Hard things get easier with practice.',
+  'Stuck? Set a timer for five minutes and begin.',
+  'Every expert was once a beginner.',
+  'Focus on the next step, not the whole staircase.',
+  'Consistency wins.',
+  'Make a plan, then work the plan.'
+];
+const CHEERS = ['Nice work', 'Done', 'Checked off', 'Good job', 'One less thing'];
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+function renderToday() {
+  const s = summary();
+  const active = data.assignments.filter(a => !a.done).sort(byDue);
+  const overdue = active.filter(a => status(a) === 'overdue');
+  const today = active.filter(a => a.due === todayStr() && status(a) !== 'overdue');
+  const weekEndKey = ymd(addDays(new Date(), 7));
+  const upcoming = active.filter(a => a.due > todayStr() && a.due <= weekEndKey);
+  const later = active.filter(a => a.due > weekEndKey).length;
+  const pct = s.total ? Math.round(s.done / s.total * 100) : 0;
+  const dateLine = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+
+  // Progress per class
+  const classRows = data.subjects.map(sub => {
+    const list = data.assignments.filter(a => a.subjectId === sub.id);
+    if (!list.length) return '';
+    const d = list.filter(a => a.done).length;
+    return `<div class="class-progress" style="--c:${sub.color}">
+      <div class="name"><i></i>${esc(sub.name)}</div>
+      <div class="bar"><i style="width:${d / list.length * 100}%"></i></div>
+      <div class="n">${d} of ${list.length}</div>
+    </div>`;
+  }).join('');
+
+  if (!data.assignments.length) {
+    return `<div class="page">
+      ${pageHead('star', 'var(--yellow)', 'Today')}
+      <p class="page-sub">${greeting()}. ${dateLine}.</p>
+      <div class="section">
+        <div class="section-head">Get started</div>
+        <p style="max-width:52ch">Add your homework, tests and projects with their due dates. Homework Hub sorts them by day, warns you before they're late, and saves everything in this browser.</p>
+        <p class="fine">Press <kbd>N</kbd> any time to add an assignment. Your classes are in the sidebar; rename them or add more under Classes.</p>
+        <button class="btn blue" data-action="new" style="margin-top:6px">${line('plus')}Add your first assignment</button>
+      </div>
+      ${recentStrip()}
+    </div>`;
+  }
+
+  return `<div class="page">
+    ${pageHead('star', 'var(--yellow)', 'Today')}
+    <p class="page-sub">${greeting()}. ${dateLine}.</p>
+
+    <div class="summary">
+      <button data-action="goto-list" data-status="active"><b>${s.today}</b><span>due today</span></button>
+      <button class="${s.overdue ? 'red' : ''}" data-action="goto-list" data-status="overdue"><b>${s.overdue}</b><span>overdue</span></button>
+      <button data-action="goto-list" data-status="active"><b>${s.week}</b><span>due this week</span></button>
+      <button data-action="goto" data-view="achievements"><b>${s.streak}</b><span>day streak</span></button>
+    </div>
+    <div class="meter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+    <div class="meter-label">${s.done} of ${plural(s.total, 'assignment')} done</div>
+
+    ${recentStrip()}
+
+    ${overdue.length ? section('Overdue', overdue, { red: true }) : ''}
+    ${section('Due today', today, { showDate: false, empty: 'Nothing due today.' })}
+
+    <div class="section">
+      <div class="section-head">This week${later ? `<button class="btn text right" data-action="goto-list" data-status="active">${later} more later</button>` : ''}</div>
+      ${upcoming.length ? dayGroups(upcoming) : '<div class="empty">Nothing else due in the next 7 days.</div>'}
+    </div>
+
+    ${classRows ? `<div class="section"><div class="section-head">By class</div>${classRows}</div>` : ''}
+
+    <div class="note">${esc(QUOTES[quoteIndex % QUOTES.length])}
+      <button class="icon-btn" data-action="quote" title="Show another" aria-label="Show another message">${line('refresh')}</button></div>
+  </div>`;
+}
+
+/* ---------- Assignments ---------- */
+function renderAssignments() {
+  const sub = subjectById(filters.subject);
+  const subjOpts = data.subjects.map(s => `<option value="${s.id}" ${filters.subject === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  const tab = (val, label) => `<button class="${filters.status === val ? 'on' : ''}" data-action="status-tab" data-status="${val}">${label}</button>`;
+  const title = sub ? sub.name : 'Assignments';
+  const head = sub
+    ? `<div class="page-head"><span class="class-dot" style="--c:${sub.color};width:30px"><i style="width:16px;height:16px"></i></span><h1>${esc(title)}</h1><div class="actions">${newButton()}</div></div>`
+    : pageHead('tray', 'var(--blue)', title);
+  const view = data.settings.assignView;
+  const notesOn = !!(sub && classNotes);
+  const viewTab = (val, icon, label) => {
+    const on = view === val && !notesOn;
+    return `<button class="${on ? 'on' : ''}" data-action="assign-view" data-view-mode="${val}" aria-pressed="${on}">${line(icon)}${label}</button>`;
+  };
+  // Each class also has its own notes page
+  const notesTab = sub ? `<button class="${notesOn ? 'on' : ''}" data-action="class-notes" aria-pressed="${notesOn}">${line('doc')}Notes</button>` : '';
+  const tabs = `<div class="views" role="toolbar" aria-label="View">${viewTab('list', 'list', 'List')}${viewTab('board', 'board', 'Week board')}${viewTab('table', 'table', 'Table')}${notesTab}</div>`;
+  if (notesOn) {
+    return `<div class="page">
+      ${head}
+      <p class="page-sub">Notes for ${esc(sub.name)}. Saved as you type.</p>
+      ${tabs}
+      <div class="editor class-editor" id="classEditor"></div>
+    </div>`;
+  }
+  return `<div class="page ${view === 'list' ? '' : 'wide'}">
+    ${head}
+    <p class="page-sub" id="listCount"></p>
+    ${tabs}
+    <div class="filters">
+      <div class="seg">${tab('active', 'To do')}${tab('overdue', 'Overdue')}${tab('done', 'Completed')}${tab('all', 'All')}</div>
+      <div style="flex-basis:100%;height:2px"></div>
+      <input type="search" placeholder="Search" value="${esc(filters.q)}" data-filter="q" aria-label="Search assignments">
+      <select data-filter="subject" aria-label="Class">
+        <option value="all">All classes</option>${subjOpts}
+        <option value="none" ${filters.subject === 'none' ? 'selected' : ''}>No class</option>
+      </select>
+      <select data-filter="priority" aria-label="Priority">
+        <option value="all">Any priority</option>
+        ${PRIORITIES.map(p => `<option ${filters.priority === p ? 'selected' : ''}>${p}</option>`).join('')}
+      </select>
+      <select data-filter="sort" aria-label="Sort" ${view === 'list' ? '' : 'hidden'}>
+        <option value="due" ${filters.sort === 'due' ? 'selected' : ''}>By due date</option>
+        <option value="priority" ${filters.sort === 'priority' ? 'selected' : ''}>By priority</option>
+        <option value="subject" ${filters.sort === 'subject' ? 'selected' : ''}>By class</option>
+        <option value="title" ${filters.sort === 'title' ? 'selected' : ''}>By title</option>
+      </select>
+    </div>
+    <div id="list"></div>
+  </div>`;
+}
+
+/** Draw just the filtered list (so typing in the search box keeps focus). */
+function renderList() {
+  const items = data.assignments.filter(a => {
+    if (filters.status === 'active' && a.done) return false;
+    if (filters.status === 'done' && !a.done) return false;
+    if (filters.status === 'overdue' && status(a) !== 'overdue') return false;
+    if (filters.subject === 'none' && a.subjectId && subjectById(a.subjectId)) return false;
+    if (filters.subject !== 'all' && filters.subject !== 'none' && a.subjectId !== filters.subject) return false;
+    if (filters.priority !== 'all' && a.priority !== filters.priority) return false;
+    if (filters.q) {
+      const sub = subjectById(a.subjectId);
+      const haystack = `${a.title} ${a.notes} ${a.type} ${sub ? sub.name : ''}`.toLowerCase();
+      if (!haystack.includes(filters.q.toLowerCase())) return false;
+    }
+    return true;
+  });
+
+  const sorters = {
+    due: byDue,
+    priority: (a, b) => (a.done - b.done) || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || dueDate(a) - dueDate(b),
+    subject: (a, b) => (a.done - b.done) || (subjectById(a.subjectId)?.name || '~').localeCompare(subjectById(b.subjectId)?.name || '~') || dueDate(a) - dueDate(b),
+    title: (a, b) => (a.done - b.done) || a.title.localeCompare(b.title)
+  };
+  items.sort(sorters[filters.sort]);
+
+  let html;
+  const view = data.settings.assignView;
+  if (view === 'board') {
+    html = boardHTML(items);
+  } else if (view === 'table') {
+    html = items.length ? tableHTML(items) : '<div class="empty">Nothing matches these filters.</div>';
+  } else if (!items.length) {
+    let msg = 'Nothing matches these filters.';
+    if (!data.assignments.length) msg = 'No assignments yet. Press <kbd>N</kbd> to add one.';
+    else if (filters.status === 'overdue') msg = 'Nothing is overdue.';
+    else if (filters.status === 'active' && filters.subject === 'all' && !filters.q && filters.priority === 'all') msg = 'Everything is done.';
+    html = `<div class="empty">${msg}</div>`;
+  } else if (filters.sort === 'due' && filters.status !== 'done') {
+    // Group by when it's due
+    const weekKey = ymd(addDays(new Date(), 7));
+    const buckets = [
+      ['Overdue', a => status(a) === 'overdue', true],
+      ['Today', a => !a.done && status(a) !== 'overdue' && a.due === todayStr()],
+      ['Tomorrow', a => !a.done && daysFromToday(a.due) === 1],
+      ['Next 7 days', a => !a.done && daysFromToday(a.due) > 1 && a.due <= weekKey],
+      ['Later', a => !a.done && a.due > weekKey],
+      ['Completed', a => a.done]
+    ];
+    html = buckets.map(([name, test, red]) => {
+      const list = items.filter(test);
+      return list.length ? section(name, list, { red, showDate: name !== 'Today' && name !== 'Tomorrow' }) : '';
+    }).join('');
+  } else {
+    if (filters.status === 'done') items.reverse(); // newest completed first
+    html = `<div class="section">${rows(items)}</div>`;
+  }
+
+  if ($('#list')) $('#list').innerHTML = html;
+  if ($('#listCount')) $('#listCount').textContent = plural(items.length, 'assignment');
+}
+
+/* ---------- Week board view (Notion-style columns, 7 days starting today) ---------- */
+const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+let boardWeek = startOfDay(new Date()); // first column of the board
+
+function boardHTML(items) {
+  const today = todayStr();
+  const cols = [0, 1, 2, 3, 4, 5, 6].map(i => {
+    const d = addDays(boardWeek, i);
+    const key = ymd(d);
+    // Late work shows in today's column so it can't be missed
+    const dayItems = items.filter(a => a.due === key || (key === today && status(a) === 'overdue')).sort(byDue);
+
+    // One card per class, listing that class's work for the day
+    const groups = {};
+    dayItems.forEach(a => {
+      const sid = subjectById(a.subjectId) ? a.subjectId : '';
+      (groups[sid] = groups[sid] || []).push(a);
+    });
+    const order = [...data.subjects.map(s => s.id), ''].filter(sid => groups[sid]);
+    const cards = order.map(sid => {
+      const sub = subjectById(sid);
+      const color = sub ? sub.color : 'var(--gray)';
+      const list = groups[sid].map(a => `
+        <div class="item ${a.done ? 'done' : ''}" data-open="${a.id}" tabindex="0" style="--c:${color}">
+          <label class="check"><input type="checkbox" data-change="toggle" data-id="${a.id}" ${a.done ? 'checked' : ''} aria-label="Done: ${esc(a.title)}"><span></span></label>
+          <div>
+            <div class="t">${esc(a.title)}${PRIORITY_MARK[a.priority] ? `<span class="prio ${a.priority}">${PRIORITY_MARK[a.priority]}</span>` : ''}</div>
+            <div class="s">${tag(a.type, TYPE_COLOR[a.type])}${a.stage === 'In progress' ? tag('In progress', 'blue', true) : ''}${status(a) === 'overdue' ? '<span class="late">Late</span>' : a.time ? `<span>${fmtTime(a)}</span>` : ''}</div>
+          </div>
+        </div>`).join('');
+      return `<div class="bcard">${list}<div class="foot" style="--c:${color}"><i></i>${sub ? esc(sub.name) : 'No class'}</div></div>`;
+    }).join('');
+
+    return `<div class="col ${key === today ? 'today' : ''}">
+      <div class="col-head">${tag(key === today ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'long' }), key === today ? 'red' : DAY_COLOR[(d.getDay() + 6) % 7])}<span class="date">${d.getDate()}</span></div>
+      ${cards}
+      <button class="col-add" data-action="new" data-date="${key}">${line('plus')}New</button>
+    </div>`;
+  }).join('');
+
+  const end = addDays(boardWeek, 6);
+  const range = `${boardWeek.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  return `<div class="board-head">
+      <h2>${range}</h2>
+      <button class="btn" data-action="week-today">Today</button>
+      <button class="icon-btn" data-action="week-prev" aria-label="Previous week">${line('left')}</button>
+      <button class="icon-btn" data-action="week-next" aria-label="Next week">${line('right')}</button>
+    </div>
+    <div class="board">${cols}</div>`;
+}
+
+/* ---------- Table view (Notion-style database, grouped by class) ---------- */
+const collapsedGroups = new Set();
+
+function tableHTML(items) {
+  const groupIds = [...data.subjects.map(s => s.id), ''];
+  const body = groupIds.map(sid => {
+    const list = items.filter(a => (subjectById(a.subjectId) ? a.subjectId : '') === sid);
+    if (!list.length) return '';
+    const sub = subjectById(sid);
+    const open = !collapsedGroups.has(sid);
+    const avg = sid ? classGrade(sid) : null;
+    const weightSum = list.reduce((n, a) => n + (a.weight || 0), 0);
+
+    const head = `<tr class="group-row"><td colspan="8">
+      <button class="group-btn" data-action="toggle-group" data-id="${sid}" aria-expanded="${open}">
+        ${line(open ? 'down' : 'right')}
+        ${sub ? `<span class="class-dot" style="--c:${sub.color};width:auto"><i></i></span>${esc(sub.name)}` : 'No class'}
+        <span class="n">${list.length}</span>
+        ${avg !== null ? `<span class="avg">${fmtPct(avg)} ${letterFor(avg)}</span>` : ''}
+      </button></td></tr>`;
+    if (!open) return head;
+
+    const rowsHtml = list.map(a => {
+      const st = status(a);
+      return `<tr class="item ${a.done ? 'is-done' : ''}" data-open="${a.id}" tabindex="0">
+        <td class="cb"><label class="check" style="--c:${sub ? sub.color : 'var(--gray)'}"><input type="checkbox" data-change="toggle" data-id="${a.id}" ${a.done ? 'checked' : ''} aria-label="Done: ${esc(a.title)}"><span></span></label></td>
+        <td class="title">${esc(a.title)}${PRIORITY_MARK[a.priority] ? `<span class="prio ${a.priority}">${PRIORITY_MARK[a.priority]}</span>` : ''}</td>
+        <td>${tag(a.type, TYPE_COLOR[a.type])}</td>
+        <td>${tag(a.stage, STAGE_COLOR[a.stage], true)}</td>
+        <td class="${st === 'overdue' ? 'due-red' : ''}">${fmtDue(a)}</td>
+        <td class="muted">${a.done ? '' : `<span class="row-due ${st}">${countdown(a)}</span>`}</td>
+        <td class="num">${a.grade !== null ? fmtPct(a.grade) : ''}</td>
+        <td class="num">${a.weight !== null ? fmtPct(a.weight) : ''}</td>
+      </tr>`;
+    }).join('');
+    const sumRow = `<tr class="sum-row"><td colspan="6"></td>
+      <td class="num">${avg !== null ? `Avg ${fmtPct(avg)}` : ''}</td>
+      <td class="num">${weightSum ? `Sum ${fmtPct(weightSum)}` : ''}</td></tr>`;
+    return head + rowsHtml + sumRow;
+  }).join('');
+
+  return `<div class="table-wrap"><table class="dtable">
+    <thead><tr><th></th><th>Title</th><th>Type</th><th>Status</th><th>Due</th><th>Countdown</th><th class="num">Grade</th><th class="num">Weight</th></tr></thead>
+    <tbody>${body}</tbody>
+  </table></div>`;
+}
+
+/* ---------- Calendar ---------- */
+function renderCalendar() {
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  const startOffset = new Date(y, m, 1).getDay(); // 0 = Sunday
+  const today = todayStr();
+
+  const byDay = {};
+  data.assignments.forEach(a => (byDay[a.due] = byDay[a.due] || []).push(a));
+
+  let cells = '';
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(y, m, 1 - startOffset + i);
+    const key = ymd(d);
+    const list = (byDay[key] || []).slice().sort(byDue);
+    const items = list.slice(0, 3).map(a => {
+      const sub = subjectById(a.subjectId);
+      return `<div class="cal-item ${a.done ? 'done' : status(a) === 'overdue' ? 'overdue' : ''}" style="--c:${sub ? sub.color : 'var(--gray)'}"><span>${esc(a.title)}</span></div>`;
+    }).join('');
+    const more = list.length > 3 ? `<div class="cal-more">${list.length - 3} more</div>` : '';
+    const cls = ['cal-cell', d.getMonth() !== m && 'other', key === today && 'today', key === calSelected && 'selected'].filter(Boolean).join(' ');
+    cells += `<button class="${cls}" data-action="cal-pick" data-date="${key}" aria-label="${d.toDateString()}, ${plural(list.length, 'assignment')}">
+      <span class="num">${d.getDate()}</span>${items}${more}</button>`;
+  }
+
+  const selList = (byDay[calSelected] || []).slice().sort(byDue);
+  const sel = parseYmd(calSelected);
+  const dows = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div class="cal-dow">${d}</div>`).join('');
+
+  return `<div class="page wide">
+    ${pageHead('calendar', 'var(--red)', 'Calendar', newButton(calSelected))}
+    <p class="page-sub">Click a day to see what's due.</p>
+    <div class="cal">
+      <div>
+        <div class="cal-head">
+          <h2>${calMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
+          <button class="btn" data-action="cal-today">Today</button>
+          <button class="icon-btn" data-action="cal-prev" aria-label="Previous month">${line('left')}</button>
+          <button class="icon-btn" data-action="cal-next" aria-label="Next month">${line('right')}</button>
+        </div>
+        <div class="cal-grid">${dows}${cells}</div>
+      </div>
+      <div>
+        <div class="day" style="margin-top:0">
+          <div class="day-head ${calSelected === today ? 'today' : ''}"><b>${sel.getDate()}</b><span>${sel.toLocaleDateString(undefined, { weekday: 'long' })}, ${sel.toLocaleDateString(undefined, { month: 'long' })}</span></div>
+          ${selList.length ? rows(selList, { showDate: false }) : '<div class="empty">Nothing due.</div>'}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------- Classes ---------- */
+function renderClasses() {
+  const swatches = COLOR_PRESETS.map(c => `<button class="swatch" style="--c:${c}" data-action="pick-color" data-color="${c}" aria-label="Use color ${c}"></button>`).join('');
+  const list = data.subjects.map(s => {
+    const all = data.assignments.filter(a => a.subjectId === s.id);
+    const active = all.filter(a => !a.done).length;
+    return `<div class="class-row">
+      <input type="color" value="${s.color}" data-change="sub-color" data-id="${s.id}" title="Change color" aria-label="Color for ${esc(s.name)}">
+      <input type="text" class="name" value="${esc(s.name)}" data-change="sub-name" data-id="${s.id}" maxlength="40" aria-label="Class name">
+      <span class="stats">${active} to do, ${all.length - active} done${classGrade(s.id) !== null ? `, grade ${fmtPct(classGrade(s.id))}` : ''}</span>
+      <button class="btn text" data-action="goto-subject" data-id="${s.id}">Open</button>
+      <button class="icon-btn del" data-action="delete-subject" data-id="${s.id}" title="Delete class" aria-label="Delete ${esc(s.name)}">${line('trash')}</button>
+    </div>`;
+  }).join('');
+
+  return `<div class="page">
+    ${pageHead('tray', 'var(--gray)', 'Classes', '')}
+    <p class="page-sub">Give each class a color. Click a name to rename it.</p>
+    <form class="add-class" id="subjectForm">
+      <input type="color" id="newSubColor" value="${COLOR_PRESETS[data.subjects.length % COLOR_PRESETS.length]}" aria-label="New class color">
+      <input type="text" id="newSubName" placeholder="Add a class, e.g. AP Biology" maxlength="40" required aria-label="New class name">
+      <button class="btn blue" type="submit">Add</button>
+    </form>
+    <div class="swatches">${swatches}</div>
+    <div class="section">${list || '<div class="empty">No classes yet.</div>'}</div>
+  </div>`;
+}
+
+/* ---------- GPA ---------- */
+// Standard 4.0 scale. Honors adds 0.5 and AP/IB adds 1.0 for the weighted GPA.
+const GRADE_POINTS = { 'A+': 4.0, 'A': 4.0, 'A-': 3.7, 'B+': 3.3, 'B': 3.0, 'B-': 2.7, 'C+': 2.3, 'C': 2.0, 'C-': 1.7, 'D+': 1.3, 'D': 1.0, 'D-': 0.7, 'F': 0 };
+const LEVEL_BONUS = { Regular: 0, Honors: 0.5, 'AP/IB': 1.0 };
+
+function renderGpa() {
+  const rowsHtml = data.courses.map(c => `
+    <tr>
+      <td><input type="text" value="${esc(c.name)}" placeholder="Course name" data-gpa="name" data-id="${c.id}" aria-label="Course name"></td>
+      <td><select data-gpa="grade" data-id="${c.id}" aria-label="Grade">${Object.keys(GRADE_POINTS).map(g => `<option ${c.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select></td>
+      <td><input type="number" min="0" max="10" step="0.25" value="${c.credits}" data-gpa="credits" data-id="${c.id}" aria-label="Credits"></td>
+      <td><select data-gpa="level" data-id="${c.id}" aria-label="Level">${Object.keys(LEVEL_BONUS).map(l => `<option ${c.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td style="width:36px"><button class="icon-btn del" data-action="del-course" data-id="${c.id}" title="Remove" aria-label="Remove course">${line('trash')}</button></td>
+    </tr>`).join('');
+
+  return `<div class="page">
+    ${pageHead('chart', 'var(--green)', 'GPA', '')}
+    <p class="page-sub">Enter your current grades to see your GPA.</p>
+    <div class="big-numbers">
+      <div class="accent"><b id="gpaW">–</b><span>weighted</span></div>
+      <div><b id="gpaU">–</b><span>unweighted</span></div>
+      <div><b id="gpaC">0</b><span>credits</span></div>
+    </div>
+    <div class="section">
+      <div class="section-head">Courses</div>
+      ${data.courses.length ? `<div style="overflow-x:auto"><table class="gpa-table">
+        <thead><tr><th>Course</th><th>Grade</th><th>Credits</th><th>Level</th><th></th></tr></thead>
+        <tbody>${rowsHtml}</tbody></table></div>` : '<div class="empty">No courses yet.</div>'}
+      <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
+        <button class="btn text" data-action="add-course">${line('plus')}Add course</button>
+        ${data.subjects.length && !data.courses.length ? '<button class="btn text" data-action="courses-from-subjects">Add my classes</button>' : ''}
+      </div>
+    </div>
+    ${classGradesSection()}
+    <p class="fine" style="margin-top:28px">4.0 scale. Weighted GPA adds 0.5 for Honors and 1.0 for AP/IB, except on an F. Your school may calculate it a little differently.</p>
+  </div>`;
+}
+
+/** Running grade for each class, worked out from graded assignments. */
+function classGradesSection() {
+  const list = data.subjects.map(s => ({ s, g: classGrade(s.id) })).filter(x => x.g !== null);
+  return `<div class="section">
+    <div class="section-head">From your assignments</div>
+    ${list.length ? list.map(({ s, g }) => `
+      <div class="class-row">
+        <span class="class-dot" style="--c:${s.color}"><i></i></span>
+        <span style="flex:1;font-weight:500">${esc(s.name)}</span>
+        <span class="stats">${fmtPct(g)}</span>
+        ${tag(letterFor(g), g >= 80 ? 'green' : g >= 70 ? 'yellow' : 'red')}
+        <button class="btn text" data-action="use-class-grade" data-id="${s.id}">Use in GPA</button>
+      </div>`).join('')
+    : '<div class="empty">Give an assignment a score and its class grade shows up here.</div>'}
+  </div>`;
+}
+
+/** Recalculate GPA numbers without redrawing the table (keeps the cursor in place). */
+function updateGpaResults() {
+  if (!$('#gpaU')) return;
+  let credits = 0, u = 0, w = 0;
+  data.courses.forEach(c => {
+    const cr = parseFloat(c.credits) || 0;
+    const pts = GRADE_POINTS[c.grade] ?? 0;
+    credits += cr;
+    u += pts * cr;
+    w += (pts > 0 ? pts + (LEVEL_BONUS[c.level] || 0) : 0) * cr;
+  });
+  $('#gpaU').textContent = credits ? (u / credits).toFixed(2) : '–';
+  $('#gpaW').textContent = credits ? (w / credits).toFixed(2) : '–';
+  $('#gpaC').textContent = +credits.toFixed(2);
+}
+
+/* ---------- Focus timer page (the engine is in JS 6) ---------- */
+function renderTimer() {
+  const activeTasks = data.assignments.filter(a => !a.done).sort(byDue);
+  const todayCount = data.stats.pomoLog[todayStr()] || 0;
+  const modeBtn = (m, label) => `<button class="${timer.mode === m ? 'on' : ''}" data-action="timer-mode" data-mode="${m}">${label}</button>`;
+  return `<div class="page">
+    ${pageHead('clock', 'var(--orange)', 'Focus', '')}
+    <p class="page-sub">${plural(todayCount, 'session')} today, ${data.stats.pomodoros} all time, ${(data.stats.focusMinutes / 60).toFixed(1)} hours focused.</p>
+    <div class="timer">
+      <div class="seg">${modeBtn('work', 'Focus')}${modeBtn('short', 'Short break')}${modeBtn('long', 'Long break')}</div>
+      <div class="timer-ring">
+        <svg width="270" height="270" viewBox="0 0 270 270" aria-hidden="true">
+          <circle cx="135" cy="135" r="${RING_R}" fill="none" stroke="var(--hover)" stroke-width="6"/>
+          <circle id="tRing" cx="135" cy="135" r="${RING_R}" fill="none" stroke="var(--orange)" stroke-width="6" stroke-linecap="round"
+            stroke-dasharray="${RING_LEN}" stroke-dashoffset="0" style="transition:stroke-dashoffset .3s linear"/>
+        </svg>
+        <div class="time"><div><b id="tTime">25:00</b><small id="tLabel">Focus</small></div></div>
+      </div>
+      <div class="timer-btns">
+        <button class="btn blue" id="tBtn" data-action="timer-toggle">Start</button>
+        <button class="btn" data-action="timer-reset">Reset</button>
+        <button class="btn" data-action="timer-skip">Skip</button>
+      </div>
+      <div class="cycle" id="tDots" title="Focus sessions this round (long break after 4)"></div>
+      <label class="working-on">Working on
+        <select data-change="timer-task">
+          <option value="">Nothing specific</option>
+          ${activeTasks.map(a => `<option value="${a.id}" ${timer.taskId === a.id ? 'selected' : ''}>${esc(a.title)}</option>`).join('')}
+        </select>
+      </label>
+    </div>
+    <div class="section">
+      <div class="section-head">Lengths in minutes</div>
+      <div class="lengths">
+        <label>Focus<input type="number" min="1" max="120" value="${data.settings.work}" data-change="pomo-len" data-key="work"></label>
+        <label>Short break<input type="number" min="1" max="60" value="${data.settings.short}" data-change="pomo-len" data-key="short"></label>
+        <label>Long break<input type="number" min="1" max="60" value="${data.settings.long}" data-change="pomo-len" data-key="long"></label>
+      </div>
+      <p class="fine">Focus for one block, then take a short break. After four focus blocks, take a long break. The timer keeps running while you use other pages.</p>
+    </div>
+  </div>`;
+}
+
+/* ---------- Achievements ---------- */
+function renderAchievements() {
+  const s = summary();
+  let strip = '';
+  for (let i = 13; i >= 0; i--) {
+    const d = addDays(new Date(), -i);
+    strip += `<i class="${s.days.has(ymd(d)) ? 'on' : ''}" title="${d.toDateString()}">${d.getDate()}</i>`;
+  }
+  const earned = BADGES.filter(b => data.badges[b.id]);
+  const badgeHTML = b => {
+    const at = data.badges[b.id];
+    return `<div class="badge ${at ? '' : 'locked'}">
+      <span class="art" aria-hidden="true">${b.icon}</span>
+      <div><b>${b.name}</b><small>${b.desc}</small>
+      ${at ? `<small class="when">Earned ${new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small>` : ''}</div>
+    </div>`;
+  };
+
+  return `<div class="page">
+    ${pageHead('medal', 'var(--purple)', 'Achievements', '')}
+    <p class="page-sub">Finish at least one assignment a day to keep your streak going.</p>
+    <div class="big-numbers">
+      <div class="accent"><b>${s.streak}</b><span>day streak</span></div>
+      <div><b>${s.best}</b><span>best streak</span></div>
+      <div><b>${s.early}</b><span>finished a day early</span></div>
+    </div>
+    <div class="strip" aria-label="Last 14 days">${strip}</div>
+    <div class="section">
+      <div class="section-head">Badges<span class="n">${earned.length} of ${BADGES.length}</span></div>
+      <div class="badges">${BADGES.filter(b => data.badges[b.id]).map(badgeHTML).join('')}${BADGES.filter(b => !data.badges[b.id]).map(badgeHTML).join('')}</div>
+    </div>
+  </div>`;
+}
+
+/* ---------- Settings ---------- */
+function renderSettings() {
+  let bytes = 0;
+  try { bytes = new Blob([localStorage.getItem(STORAGE_KEY) || '']).size; } catch (e) { /* storage blocked */ }
+  return `<div class="page">
+    ${pageHead('gear', 'var(--gray)', 'Settings', '')}
+    <p class="page-sub">Everything is saved in this browser only (${(bytes / 1024).toFixed(1)} KB).</p>
+
+    <div class="group-title">Appearance</div>
+    <div class="group">
+      <div class="setting"><div>Dark mode<p>Easier on the eyes at night.</p></div>
+        <label class="switch"><input type="checkbox" data-change="dark" ${data.settings.dark ? 'checked' : ''} aria-label="Dark mode"><span></span></label></div>
+    </div>
+
+    <div class="group-title">Reminders</div>
+    <div class="group">
+      <div class="setting"><div>Warn me before it's due<p>Assignments due within this time turn orange.</p></div>
+        <select data-change="soon">
+          ${[12, 24, 48, 72, 168].map(h => `<option value="${h}" ${data.settings.soonHours === h ? 'selected' : ''}>${h === 168 ? '1 week' : h + ' hours'}</option>`).join('')}
+        </select></div>
+      <div class="setting"><div>Chromebook notifications<p>${notifStatusText()}</p></div>
+        ${notifSupported() && Notification.permission === 'default' ? '<button class="btn blue" data-action="notif-on">Turn on</button>' : '<button class="btn" data-action="notif-test">Send a test</button>'}</div>
+      <div class="setting"><div>The night before<p>Remind me the evening before something is due.</p></div>
+        <div style="display:flex;gap:10px;align-items:center"><input type="time" value="${data.settings.remBeforeTime}" data-change="rem-time" data-key="remBeforeTime" aria-label="Night-before reminder time">
+        <label class="switch"><input type="checkbox" data-change="rem" data-key="remBefore" ${data.settings.remBefore ? 'checked' : ''} aria-label="Night-before reminder"><span></span></label></div></div>
+      <div class="setting"><div>The morning it's due<p>A heads-up at the start of the day.</p></div>
+        <div style="display:flex;gap:10px;align-items:center"><input type="time" value="${data.settings.remMorningTime}" data-change="rem-time" data-key="remMorningTime" aria-label="Morning reminder time">
+        <label class="switch"><input type="checkbox" data-change="rem" data-key="remMorning" ${data.settings.remMorning ? 'checked' : ''} aria-label="Morning reminder"><span></span></label></div></div>
+      <div class="setting"><div>One hour before<p>Only for assignments that have a due time.</p></div>
+        <label class="switch"><input type="checkbox" data-change="rem" data-key="remHour" ${data.settings.remHour ? 'checked' : ''} aria-label="One hour before reminder"><span></span></label></div>
+      <div class="setting"><div>Timer sound<p>Chime when a focus session or break ends.</p></div>
+        <label class="switch"><input type="checkbox" data-change="sound" ${data.settings.sound ? 'checked' : ''} aria-label="Timer sound"><span></span></label></div>
+    </div>
+
+    <div class="group-title">Google &amp; Microsoft</div>
+    <div class="group">
+      ${canAuth() ? '' : `<div class="setting"><div>Sign-in needs your web link<p>You opened Homework Hub as a file. Google and Microsoft only allow sign-in from a real web address, so open your GitHub Pages link instead. SETUP.md explains how.</p></div></div>`}
+      <div class="setting wrap"><div>Google Client ID<p>From Google Cloud. Authorized JavaScript origin: <code class="copy" data-action="copy" data-text="${esc(location.origin)}" title="Click to copy">${esc(location.origin)}</code></p></div>
+        <input type="text" class="wide" value="${esc(data.settings.googleClientId)}" data-change="client-id" data-key="googleClientId" placeholder="….apps.googleusercontent.com" aria-label="Google Client ID" spellcheck="false"></div>
+      <div class="setting wrap"><div>Microsoft Client ID<p>From Microsoft Entra. Single-page app redirect URI: <code class="copy" data-action="copy" data-text="${esc(redirectUri())}" title="Click to copy">${esc(redirectUri())}</code></p></div>
+        <input type="text" class="wide" value="${esc(data.settings.msClientId)}" data-change="client-id" data-key="msClientId" placeholder="00000000-0000-0000-0000-000000000000" aria-label="Microsoft Client ID" spellcheck="false"></div>
+      ${acctRow('google')}
+      ${acctRow('ms')}
+    </div>
+
+    <div class="group-title">Your data</div>
+    <div class="group">
+      <div class="setting"><div>Export a backup<p>Download everything as a file. Do this before clearing your browser or switching computers.</p></div>
+        <button class="btn" data-action="export">Export</button></div>
+      <div class="setting"><div>Import a backup<p>Replaces what's saved here with the file's contents.</p></div>
+        <button class="btn" data-action="import">Import</button></div>
+      <div class="setting"><div>Delete all data<p>Erases every assignment, class, grade and badge.</p></div>
+        <button class="btn danger" data-action="reset">Delete all</button></div>
+    </div>
+
+    <div class="group-title">Keyboard shortcuts</div>
+    <div class="group">
+      <div class="setting"><div>New assignment</div><kbd>N</kbd></div>
+      <div class="setting"><div>Switch pages</div><span><kbd>1</kbd> to <kbd>9</kbd></span></div>
+      <div class="setting"><div>Close the assignment sheet</div><kbd>Esc</kbd></div>
+    </div>
+  </div>`;
+}
+
+/* =====================================================================
+   JS 5. ASSIGNMENT SHEET (add / edit)
+   ===================================================================== */
+let editingId = null;
+let lastFocus = null;
+// Files and notes in the sheet save as you go. For a new assignment they're held
+// in a draft until you press "Add assignment"; for an existing one this IS the assignment.
+let sheetDraft = null;
+let sheetUI = { made: null, pickOpen: false };
+let sheetDirty = false;
+
+function openForm(id = null, presetDate = null) {
+  editingId = id;
+  lastFocus = document.activeElement;
+  const a = id ? data.assignments.find(x => x.id === id) : null;
+  sheetDraft = a || { page: [], files: [] };
+  sheetUI = { made: null, pickOpen: false };
+  sheetDirty = false;
+  const v = a || {
+    title: '', type: 'Homework', priority: 'Medium', notes: '', time: '',
+    due: presetDate || ymd(addDays(new Date(), 1)),
+    subjectId: currentView === 'assignments' && subjectById(filters.subject) ? filters.subject : ''
+  };
+  const prio = p => `<label><input type="radio" name="priority" value="${p}" ${v.priority === p ? 'checked' : ''}><span>${p}</span></label>`;
+  const stageNow = v.stage || 'Not started';
+  const stage = s => `<label><input type="radio" name="stage" value="${s}" ${stageNow === s ? 'checked' : ''}><span>${s}</span></label>`;
+  const numVal = n => (n === null || n === undefined ? '' : n);
+
+  $('#sheet').innerHTML = `
+    <form id="taskForm" autocomplete="off">
+      <input type="text" class="sheet-title" name="title" required maxlength="120" value="${esc(v.title)}" placeholder="New assignment" aria-label="Title">
+      <div class="sheet-fields">
+        <span>Class</span>
+        <select name="subjectId" aria-label="Class">
+          <option value="">No class</option>
+          ${data.subjects.map(s => `<option value="${s.id}" ${v.subjectId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+        </select>
+        <span>Type</span>
+        <select name="type" aria-label="Type">${TYPES.map(t => `<option ${v.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <span>Due</span>
+        <div class="pair">
+          <input type="date" name="due" required value="${v.due}" aria-label="Due date">
+          <input type="time" name="time" value="${v.time}" aria-label="Due time (optional)" title="Optional">
+        </div>
+        <span>Priority</span>
+        <div><div class="seg">${prio('Low')}${prio('Medium')}${prio('High')}</div></div>
+        <span>Status</span>
+        <div><div class="seg">${STAGES.map(stage).join('')}</div></div>
+        <span>Score, weight</span>
+        <div class="pair">
+          <input type="number" name="grade" min="0" max="200" step="0.1" value="${numVal(v.grade)}" placeholder="Score %" aria-label="Grade percent">
+          <input type="number" name="weight" min="0" max="100" step="0.5" value="${numVal(v.weight)}" placeholder="Weight % of class" aria-label="Weight percent of class grade">
+        </div>
+      </div>
+      <div class="sheet-h">${line('clip')}Files</div>
+      <div id="sheetFiles"></div>
+      <div class="sheet-h">${line('doc')}Notes<span class="tip">Type <b>#</b> heading, <b>[]</b> checklist, <b>-</b> bullet</span></div>
+      <div class="editor" id="sheetEditor"></div>
+      <div class="sheet-foot">
+        ${a ? '<button type="button" class="btn danger" data-action="delete-from-form" style="margin-right:auto">Delete</button>' : ''}
+        <button type="button" class="btn" data-action="close-modal">Cancel</button>
+        <button type="submit" class="btn blue">${a ? 'Save' : 'Add assignment'}</button>
+      </div>
+    </form>`;
+  renderSheetFiles();
+  mountEditor($('#sheetEditor'), sheetDraft.page, sheetEdited, 'Notes, steps, links… anything for this assignment');
+  $('#modal').classList.remove('hidden');
+  $('#sheet').scrollTop = 0;
+  setTimeout(() => $('#taskForm [name=title]').focus(), 20);
+}
+
+/** Called when the notes or files in the sheet change. */
+function sheetEdited() {
+  sheetDirty = true;
+  if (editingId) { sheetDraft.notes = pageText(sheetDraft.page); saveSoon(); }
+}
+
+function closeModal() {
+  $('#modal').classList.add('hidden');
+  editingId = null;
+  sheetDraft = null;
+  if (sheetDirty) { flushSave(); render(); }
+  sheetDirty = false;
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+}
+
+function submitForm(form) {
+  const f = new FormData(form);
+  const values = {
+    title: f.get('title').trim(),
+    subjectId: f.get('subjectId'),
+    type: f.get('type'),
+    due: f.get('due'),
+    time: f.get('time') || '',
+    priority: f.get('priority') || 'Medium',
+    notes: pageText(sheetDraft.page),
+    stage: f.get('stage') || 'Not started',
+    grade: numOrNull(f.get('grade')),
+    weight: numOrNull(f.get('weight'))
+  };
+  if (!values.title || !values.due) return;
+  // Entering a score means it has been graded
+  if (values.grade !== null) values.stage = 'Graded';
+  values.done = DONE_STAGES.includes(values.stage);
+
+  if (editingId) {
+    const a = data.assignments.find(x => x.id === editingId);
+    if (values.done && !a.done) values.completedAt = Date.now();
+    if (!values.done) values.completedAt = null;
+    const moved = a.due !== values.due || a.time !== values.time;
+    Object.assign(a, values);
+    if (moved) presetReminders(a); // new due date = reminders start over
+    toast('Saved');
+  } else {
+    const a = { id: uid(), ...values, page: sheetDraft.page, files: sheetDraft.files, rem: {}, completedAt: values.done ? Date.now() : null, created: Date.now() };
+    presetReminders(a);
+    data.assignments.push(a);
+    toast('Assignment added');
+  }
+  save();
+  sheetDirty = false;
+  closeModal();
+  render();
+}
+
+/* =====================================================================
+   JS 6. POMODORO TIMER
+   We store the exact time the timer should end (endAt), so it stays
+   accurate even if the browser slows down background tabs.
+   ===================================================================== */
+const RING_R = 125;
+const RING_LEN = 2 * Math.PI * RING_R;
+const timer = { mode: 'work', remaining: 0, running: false, endAt: 0, cycle: 0, taskId: '' };
+const MODE_LABEL = { work: 'Focus', short: 'Short break', long: 'Long break' };
+const modeSeconds = m => (data.settings[m] || 1) * 60;
+timer.remaining = modeSeconds('work');
+
+function mmss(sec) { return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); }
+
+function timerToggle() {
+  if (timer.running) {
+    timer.remaining = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
+    timer.running = false;
+  } else {
+    if (timer.remaining <= 0) timer.remaining = modeSeconds(timer.mode);
+    timer.endAt = Date.now() + timer.remaining * 1000;
+    timer.running = true;
+    getAudio(); // unlock sound on a user click (browsers require this)
+  }
+  updateTimerUI();
+}
+
+function setTimerMode(mode) {
+  timer.mode = mode;
+  timer.running = false;
+  timer.remaining = modeSeconds(mode);
+  if (currentView === 'timer') render(); else updateTimerUI();
+}
+
+function finishSession() {
+  timer.running = false;
+  chime();
+  if (timer.mode === 'work') {
+    data.stats.pomodoros++;
+    data.stats.focusMinutes += data.settings.work;
+    const t = todayStr();
+    data.stats.pomoLog[t] = (data.stats.pomoLog[t] || 0) + 1;
+    timer.cycle++;
+    save();
+    toast('Focus session done. Take a break.', 5000);
+    setTimerMode(timer.cycle % 4 === 0 ? 'long' : 'short');
+  } else {
+    toast('Break over. Back to work.', 5000);
+    setTimerMode('work');
+  }
+}
+
+/** Update the clock, ring, buttons, tab title and the sidebar timer. */
+function updateTimerUI() {
+  const total = modeSeconds(timer.mode);
+  const t = mmss(timer.remaining);
+  const ticking = timer.running || timer.remaining < total;
+  document.title = ticking ? `${t} ${MODE_LABEL[timer.mode]} – Homework Hub` : 'Homework Hub';
+  $('#navTimer').textContent = ticking ? t : '';
+
+  if (!$('#tTime')) return; // timer page isn't open
+  $('#tTime').textContent = t;
+  $('#tLabel').textContent = timer.running ? MODE_LABEL[timer.mode] : (ticking ? 'Paused' : MODE_LABEL[timer.mode]);
+  $('#tRing').setAttribute('stroke-dashoffset', RING_LEN * (1 - timer.remaining / total));
+  $('#tRing').setAttribute('stroke', timer.mode === 'work' ? 'var(--orange)' : 'var(--green)');
+  $('#tBtn').innerHTML = timer.running ? line('pause') + 'Pause' : line('play') + (ticking ? 'Resume' : 'Start');
+  const filled = timer.cycle % 4 || (timer.cycle && timer.mode === 'long' ? 4 : 0);
+  $('#tDots').innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < filled ? 'on' : ''}"></i>`).join('');
+}
+
+// The timer "heartbeat": checks four times a second
+setInterval(() => {
+  if (!timer.running) return;
+  timer.remaining = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
+  if (timer.remaining <= 0) finishSession(); else updateTimerUI();
+}, 250);
+
+// Simple chime made with the Web Audio API (no sound files needed)
+let audioCtx = null;
+function getAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) { audioCtx = null; }
+  return audioCtx;
+}
+function chime() {
+  if (!data.settings.sound) return;
+  const ctx = getAudio();
+  if (!ctx) return;
+  [0, 0.22, 0.44].forEach((delay, i) => {
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = [660, 880, 1046][i];
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + delay + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.4);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(ctx.currentTime + delay);
+    osc.stop(ctx.currentTime + delay + 0.45);
+  });
+}
+
+/* =====================================================================
+   JS 7. ACHIEVEMENT BADGES
+   Each badge has a `test` that gets the summary numbers (s).
+   ===================================================================== */
+const BADGES = [
+  { id: 'first-add',  icon: '📝', name: 'Getting Started',   desc: 'Add your first assignment',              test: s => s.total >= 1 },
+  { id: 'first-done', icon: '✅', name: 'First Finish',      desc: 'Complete an assignment',                 test: s => s.done >= 1 },
+  { id: 'done-10',    icon: '🎯', name: 'On a Roll',         desc: 'Complete 10 assignments',                test: s => s.done >= 10 },
+  { id: 'done-25',    icon: '🏅', name: 'Workhorse',         desc: 'Complete 25 assignments',                test: s => s.done >= 25 },
+  { id: 'done-50',    icon: '🏆', name: 'Homework Hero',     desc: 'Complete 50 assignments',                test: s => s.done >= 50 },
+  { id: 'streak-3',   icon: '🔥', name: 'Heating Up',        desc: 'Reach a 3-day streak',                   test: s => s.best >= 3 },
+  { id: 'streak-7',   icon: '⚡', name: 'Week Warrior',      desc: 'Reach a 7-day streak',                   test: s => s.best >= 7 },
+  { id: 'early-1',    icon: '🐦', name: 'Early Bird',        desc: 'Finish something a full day early',      test: s => s.early >= 1 },
+  { id: 'early-10',   icon: '🦉', name: 'Ahead of the Game', desc: 'Finish 10 things a day early',           test: s => s.early >= 10 },
+  { id: 'big-win',    icon: '💪', name: 'Big Win',           desc: 'Finish a high-priority test or project', test: s => s.bigWins >= 1 },
+  { id: 'clear',      icon: '🌟', name: 'All Caught Up',     desc: 'Nothing overdue, 5+ completed',          test: s => s.done >= 5 && s.overdue === 0 },
+  { id: 'pomo-1',     icon: '🍅', name: 'Focused',           desc: 'Finish a focus session',                 test: () => data.stats.pomodoros >= 1 },
+  { id: 'pomo-25',    icon: '🧠', name: 'Deep Focus',        desc: 'Finish 25 focus sessions',               test: () => data.stats.pomodoros >= 25 },
+  { id: 'subjects-6', icon: '🎨', name: 'Organized',         desc: 'Set up 6 or more classes',               test: () => data.subjects.length >= 6 },
+  { id: 'gpa',        icon: '🎓', name: 'Grade Watcher',     desc: 'Add 4 courses to the GPA page',          test: () => data.courses.length >= 4 },
+  { id: 'files-5',    icon: '📎', name: 'Linked Up',         desc: 'Attach 5 files to assignments',          test: () => data.assignments.reduce((n, a) => n + a.files.length, 0) >= 5 }
+];
+
+/** Award any badges whose test now passes (badges are never taken away). */
+function checkBadges() {
+  const s = summary();
+  let changed = false;
+  BADGES.forEach(b => {
+    if (!data.badges[b.id] && b.test(s)) {
+      data.badges[b.id] = Date.now();
+      changed = true;
+      setTimeout(() => toast(`Badge earned: ${b.name}`, 4000), 400);
+    }
+  });
+  if (changed) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) { /* already warned in save() */ }
+  }
+}
+
+/* =====================================================================
+   JS 8. IMPORT / EXPORT
+   ===================================================================== */
+function exportData() {
+  const blob = new Blob([JSON.stringify({ app: 'Homework Hub', version: 1, exported: new Date().toISOString(), ...data }, null, 2)], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `homework-hub-backup-${todayStr()}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  toast('Backup exported');
+}
+
+function importData(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      if (!parsed || !Array.isArray(parsed.assignments)) throw new Error('Not a Homework Hub backup');
+      if (!confirm(`Import ${plural(parsed.assignments.length, 'assignment')}? This replaces your current data.`)) return;
+      data = mergeData(defaultData(), parsed);
+      save();
+      applyTheme();
+      render();
+      toast('Backup imported');
+    } catch (err) {
+      alert("That file couldn't be imported. Choose a Homework Hub backup (.json).");
+    }
+  };
+  reader.readAsText(file);
+}
+
+/* =====================================================================
+   JS 8b. SAVING WHILE TYPING
+   Notes save a moment after you stop typing instead of on every key.
+   ===================================================================== */
+let saveTimer = null;
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = null; save(); }, 400); }
+function flushSave() { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; save(); } }
+window.addEventListener('pagehide', flushSave);
+
+/* =====================================================================
+   JS 8c. FILES & RECENT FILES
+   Attach Google/Microsoft files to assignments, open them in one click,
+   and see what you've worked on lately.
+   ===================================================================== */
+const SRC = { google: ['Google', 'blue'], ms: ['Microsoft', 'orange'], local: ['Opened here', 'gray'] };
+let recentFilter = 'all';
+let waitingForNewFile = false; // you clicked "Start a new Doc" and went to another tab
+
+function fileIcon(kind, big = false) {
+  const k = KINDS[kind] || KINDS.link;
+  return `<span class="fi ${big ? 'lg' : ''}" style="--k:${k.color}" aria-hidden="true">${k.letter}</span>`;
+}
+const fileData = f => `data-url="${esc(f.url)}" data-name="${esc(f.name)}" data-kind="${esc(f.kind)}"`;
+function fileChip(f) {
+  return `<button class="fchip" data-action="open-file" ${fileData(f)} title="Open ${esc(f.name)}">${fileIcon(f.kind)}<span>${esc(f.name)}</span></button>`;
+}
+
+/** Google file id from a Docs/Drive link (the long code after /d/). */
+function googleId(url) {
+  const m = String(url).match(/\/d\/([\w-]{20,})/) || String(url).match(/[?&]id=([\w-]{20,})/);
+  return m ? m[1] : '';
+}
+/** Two links to the same file get the same key (Google links differ in their endings). */
+function fileKey(url) {
+  const g = googleId(url);
+  return g ? 'g:' + g : String(url).split('#')[0].replace(/\/$/, '').toLowerCase();
+}
+/** Best guess at a file's name from its link (Microsoft links often include it). */
+function nameFromUrl(url, kind) {
+  try {
+    const u = new URL(url);
+    const f = u.searchParams.get('file');
+    if (f) return f.replace(/\.(docx?|xlsx?|pptx?)$/i, '');
+    const last = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '');
+    if (/\.(docx?|xlsx?|pptx?)$/i.test(last)) return last.replace(/\.[^.]+$/, '');
+  } catch (e) { /* not a valid link */ }
+  return 'Untitled ' + (KINDS[kind] || KINDS.link).label;
+}
+function ago(ms) {
+  if (!ms) return '';
+  const s = (Date.now() - ms) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+  if (s < 604800) return Math.floor(s / 86400) + 'd ago';
+  return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** Every recent file from Google, Microsoft and Homework Hub itself, newest first. */
+function allRecent() {
+  const map = new Map();
+  [...data.accounts.google.files, ...data.accounts.ms.files, ...data.recent].forEach(f => {
+    const k = fileKey(f.url), old = map.get(k);
+    if (!old) map.set(k, { ...f });
+    else old.time = Math.max(old.time, f.time); // the account's copy keeps its real name
+  });
+  return [...map.values()].sort((a, b) => b.time - a.time);
+}
+/** Which assignment each attached file belongs to. */
+function linkMap() {
+  const m = new Map();
+  data.assignments.forEach(a => a.files.forEach(f => m.set(fileKey(f.url), a)));
+  return m;
+}
+
+/** Open a file in a new tab and remember it for "Recent files". */
+function openFile(url, name, kind) {
+  if (!/^https?:\/\//i.test(url || '')) return;
+  window.open(url, '_blank', 'noopener');
+  const k = fileKey(url);
+  data.recent = [{ id: uid(), url, name: name || nameFromUrl(url, kind), kind: KINDS[kind] ? kind : kindOf(url), time: Date.now(), src: 'local' },
+    ...data.recent.filter(f => fileKey(f.url) !== k)].slice(0, 40);
+  save();
+}
+
+/** "Jump back in" cards on the Today page. */
+function recentStrip() {
+  const list = allRecent().slice(0, 6);
+  const links = linkMap();
+  const cards = list.map(f => {
+    const a = links.get(fileKey(f.url));
+    return `<button class="rcard" data-action="open-file" ${fileData(f)} title="Open ${esc(f.name)}">
+      <span class="top">${fileIcon(f.kind)}<span class="mt">${SRC[f.src][0]} · ${ago(f.time)}</span></span>
+      <span class="nm">${esc(f.name)}</span>
+      ${a ? `<span class="mt">${line('clip')} ${esc(a.title)}</span>` : ''}
+    </button>`;
+  }).join('');
+  return `<div class="section">
+    <div class="section-head">Jump back in<button class="btn text right" data-action="goto" data-view="recent">See all</button></div>
+    ${list.length ? `<div class="rgrid">${cards}</div>`
+      : `<div class="empty">Files you open or attach here show up for quick access.${anyConnected() ? '' : ` <button class="btn text" data-action="goto" data-view="recent">Connect Google or Microsoft</button> to see everything you've worked on.`}</div>`}
+  </div>`;
+}
+
+/* ---------- Recent files page ---------- */
+function renderRecent() {
+  const list = allRecent().filter(f => recentFilter === 'all' || f.src === recentFilter);
+  const links = linkMap();
+  const active = data.assignments.filter(a => !a.done).sort(byDue);
+  const opts = active.map(a => `<option value="${a.id}">${esc(a.title)}</option>`).join('');
+  const tab = (v, label) => `<button class="${recentFilter === v ? 'on' : ''}" data-action="recent-filter" data-f="${v}">${label}</button>`;
+  const rowsHtml = list.map(f => {
+    const a = links.get(fileKey(f.url));
+    const sub = a && subjectById(a.subjectId);
+    return `<div class="rrow" data-action="open-file" ${fileData(f)} tabindex="0" title="Open ${esc(f.name)}">
+      ${fileIcon(f.kind, true)}
+      <div class="main">
+        <div class="nm">${esc(f.name)}</div>
+        <div class="mt">${tag(SRC[f.src][0], SRC[f.src][1])}<span>${(KINDS[f.kind] || KINDS.link).label}</span><span>${ago(f.time)}</span>
+          ${a ? `<span style="color:${sub ? sub.color : 'inherit'}">${line('clip')} ${esc(a.title)}</span>` : ''}</div>
+      </div>
+      ${a || !opts ? '' : `<select data-change="attach-to" ${fileData(f)} aria-label="Attach ${esc(f.name)} to an assignment"><option value="">Attach to…</option>${opts}</select>`}
+    </div>`;
+  }).join('');
+  const emptyMsg = recentFilter === 'google' && !data.accounts.google.connected ? 'Connect Google above to see your recent Docs, Sheets and Slides.'
+    : recentFilter === 'ms' && !data.accounts.ms.connected ? 'Connect Microsoft above to see your recent Word, Excel and PowerPoint files.'
+    : 'Nothing here yet. Open a file from an assignment and it shows up here.';
+  return `<div class="page">
+    ${pageHead('files', '#d6458b', 'Recent files', anyConnected() ? `<button class="btn text" data-action="refresh-recent">${line('refresh')}<span class="label">Refresh</span></button>` : '')}
+    <p class="page-sub">What you've worked on lately, from Google, Microsoft and Homework Hub.</p>
+    <div class="group">${acctRow('google')}${acctRow('ms')}</div>
+    <div class="filters"><div class="seg">${tab('all', 'All')}${tab('google', 'Google')}${tab('ms', 'Microsoft')}${tab('local', 'Opened here')}</div></div>
+    <div class="section">${rowsHtml || `<div class="empty">${emptyMsg}</div>`}</div>
+  </div>`;
+}
+
+/* ---------- Files inside the assignment sheet ---------- */
+function renderSheetFiles() {
+  const box = $('#sheetFiles');
+  if (!box || !sheetDraft) return;
+  box.innerHTML = `
+    ${sheetDraft.files.map((f, i) => `<div class="file-row">${fileIcon(f.kind)}
+      <button type="button" class="nm" data-action="open-file" ${fileData(f)} title="Open in a new tab">${esc(f.name)}</button>
+      <span class="k">${(KINDS[f.kind] || KINDS.link).label}</span>
+      <button type="button" class="icon-btn" data-action="rename-file" data-i="${i}" title="Rename" aria-label="Rename ${esc(f.name)}">${line('pen')}</button>
+      <button type="button" class="icon-btn del" data-action="remove-file" data-i="${i}" title="Remove" aria-label="Remove ${esc(f.name)}">${line('x')}</button>
+    </div>`).join('')}
+    <div class="attach-line">
+      <input type="text" id="attachUrl" placeholder="Paste a link to a Doc, Sheet, Slides, Word, Excel or PowerPoint file" aria-label="File link" autocomplete="off" spellcheck="false">
+      <button type="button" class="btn" data-action="attach-link">Attach</button>
+    </div>
+    <div class="new-files"><span class="lbl">Start a new</span>${MAKEABLE.map(k =>
+      `<button type="button" class="newf" data-action="make-file" data-kind="${k}" title="Create a blank ${KINDS[k].label}">${fileIcon(k)}${KINDS[k].short}</button>`).join('')}</div>
+    ${sheetUI.made ? `<div class="hint">Your new ${KINDS[sheetUI.made].label} opened in a new tab. Give it a name there, then paste its link above or pick it below.${anyConnected() ? ' It shows up below when you come back to this tab.' : ''}</div>` : ''}
+    <details class="pick" id="pick" ${sheetUI.pickOpen ? 'open' : ''}><summary>Attach a recent file</summary><div id="pickList">${pickListHTML()}</div></details>`;
+}
+
+function pickListHTML() {
+  if (!sheetDraft) return '';
+  const have = new Set(sheetDraft.files.map(f => fileKey(f.url)));
+  const list = allRecent().filter(f => !have.has(fileKey(f.url))).slice(0, 8);
+  const refresh = anyConnected() ? `<button type="button" class="btn text" data-action="refresh-recent" style="margin-top:4px">${line('refresh')}Refresh</button>` : '';
+  if (!list.length) {
+    return `<div class="empty">${anyConnected() ? 'No recent files yet.' : 'Files you open from Homework Hub show up here. Connect Google or Microsoft on the Recent files page to see all your recent work.'}</div>${refresh}`;
+  }
+  return list.map(f => `<div class="pick-row">${fileIcon(f.kind)}<span class="nm">${esc(f.name)}</span><span class="t">${ago(f.time)}</span>
+    <button type="button" class="btn text" data-action="attach-recent" ${fileData(f)}>Attach</button></div>`).join('') + refresh;
+}
+
+function attachToSheet(url, name, kind) {
+  if (!sheetDraft) return;
+  if (sheetDraft.files.some(x => fileKey(x.url) === fileKey(url))) return toast('Already attached');
+  kind = KINDS[kind] ? kind : kindOf(url);
+  const file = { id: uid(), url, name: name || nameFromUrl(url, kind), kind };
+  sheetDraft.files.push(file);
+  sheetUI.made = null;
+  sheetEdited();
+  renderSheetFiles();
+  toast('File attached');
+  // A pasted Google link has no name in it, so ask Google for the real one
+  const gid = googleId(url);
+  if (gid && gReady() && /^Untitled /.test(file.name)) {
+    gFetch(`files/${gid}?fields=name&supportsAllDrives=true`).then(r => {
+      if (r && r.name) { file.name = r.name; save(); renderSheetFiles(); }
+    }).catch(() => {});
+  }
+}
+
+function attachLink() {
+  const input = $('#attachUrl');
+  const url = input.value.trim();
+  if (!url) return input.focus();
+  if (!/^https?:\/\//i.test(url)) return toast('Paste the whole link. It starts with https://');
+  const known = allRecent().find(f => fileKey(f.url) === fileKey(url));
+  attachToSheet(url, known ? known.name : '', known ? known.kind : kindOf(url));
+}
+
+/* =====================================================================
+   JS 8d. NOTES EDITOR
+   A Notion-style page made of blocks. Each block is one editable line.
+   Shortcuts at the start of a line: "# " heading, "## " subheading,
+   "[] " checklist, "- " bullet. Enter makes a new block.
+   ===================================================================== */
+function mountEditor(host, blocks, onChange, firstHint) {
+  if (!host) return;
+  if (!blocks.length) blocks.push({ t: 'p', x: '', c: false });
+  const HINT = { p: 'Write something…', h1: 'Heading', h2: 'Subheading', todo: 'To-do', ul: 'List item' };
+
+  function draw(focusIndex, caret) {
+    const only = blocks.length === 1 && blocks[0].t === 'p';
+    host.innerHTML = blocks.map((b, i) => `<div class="blk b-${b.t}${b.c ? ' checked' : ''}${only ? ' only' : ''}">${
+      b.t === 'todo' ? `<span class="bchk" data-bi="${i}" role="checkbox" aria-checked="${b.c}" title="Check off">${b.c ? line('check') : ''}</span>`
+      : b.t === 'ul' ? '<span class="bul"></span>' : ''
+    }<div class="btxt" contenteditable="true" spellcheck="true" data-bi="${i}" data-ph="${esc(only ? firstHint : HINT[b.t])}">${esc(b.x)}</div></div>`).join('');
+    if (focusIndex != null) focusBlock(focusIndex, caret);
+  }
+  function focusBlock(i, caret) {
+    const el = host.querySelectorAll('.btxt')[i];
+    if (!el) return;
+    el.focus();
+    setCaret(el, caret == null ? el.textContent.length : caret);
+  }
+  const indexOf = el => Number(el.dataset.bi);
+
+  host.addEventListener('input', e => {
+    const el = e.target.closest('.btxt');
+    if (!el) return;
+    if (!el.textContent && el.innerHTML) el.innerHTML = ''; // clear a stray <br> so the hint shows
+    const i = indexOf(el), b = blocks[i];
+    b.x = el.textContent;
+    // Markdown-style shortcuts at the start of a plain line
+    const m = b.t === 'p' && b.x.match(/^(##?|[-*]|\[\s?\])\s/);
+    if (m) {
+      const k = m[1];
+      b.t = k === '#' ? 'h1' : k === '##' ? 'h2' : k[0] === '[' ? 'todo' : 'ul';
+      b.x = b.x.slice(m[0].length);
+      b.c = false;
+      draw(i, 0);
+    }
+    onChange();
+  });
+
+  host.addEventListener('keydown', e => {
+    const el = e.target.closest('.btxt');
+    if (!el) return;
+    const i = indexOf(el), b = blocks[i];
+    const sel = getSelection();
+    const off = caretOffset(el);
+    b.x = el.textContent;
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      // Enter on an empty bullet / to-do turns it back into plain text
+      if ((b.t === 'todo' || b.t === 'ul') && !b.x) { b.t = 'p'; draw(i, 0); onChange(); return; }
+      const end = off + (sel.isCollapsed ? 0 : sel.toString().length);
+      const after = b.x.slice(end);
+      b.x = b.x.slice(0, off);
+      blocks.splice(i + 1, 0, { t: b.t === 'todo' || b.t === 'ul' ? b.t : 'p', x: after, c: false });
+      draw(i + 1, 0);
+      onChange();
+    } else if (e.key === 'Backspace' && sel.isCollapsed && off === 0) {
+      if (b.t !== 'p') { e.preventDefault(); b.t = 'p'; draw(i, 0); onChange(); }
+      else if (i > 0) {
+        e.preventDefault();
+        const prev = blocks[i - 1], joinAt = prev.x.length;
+        prev.x += b.x;
+        blocks.splice(i, 1);
+        draw(i - 1, joinAt);
+        onChange();
+      }
+    } else if (e.key === 'ArrowUp' && i > 0 && off === 0) {
+      e.preventDefault(); focusBlock(i - 1);
+    } else if (e.key === 'ArrowDown' && i < blocks.length - 1 && off === el.textContent.length) {
+      e.preventDefault(); focusBlock(i + 1, 0);
+    }
+  });
+
+  // Paste as plain text; several lines become several blocks
+  host.addEventListener('paste', e => {
+    const el = e.target.closest('.btxt');
+    if (!el) return;
+    e.preventDefault();
+    const text = (e.clipboardData.getData('text/plain') || '').replace(/\r/g, '');
+    const lines = text.split('\n');
+    if (lines.length === 1) { document.execCommand('insertText', false, text); return; }
+    const i = indexOf(el), b = blocks[i], off = caretOffset(el);
+    b.x = el.textContent;
+    const after = b.x.slice(off);
+    b.x = b.x.slice(0, off) + lines[0];
+    const added = lines.slice(1).map(x => ({ t: 'p', x, c: false }));
+    const last = added[added.length - 1];
+    const caret = last.x.length;
+    last.x += after;
+    blocks.splice(i + 1, 0, ...added);
+    draw(i + added.length, caret);
+    onChange();
+  });
+
+  host.addEventListener('mousedown', e => {
+    const box = e.target.closest('.bchk');
+    if (box) { // tick a checklist item
+      e.preventDefault();
+      const b = blocks[Number(box.dataset.bi)];
+      b.c = !b.c;
+      draw();
+      onChange();
+    } else if (e.target === host) { // clicked the empty space under the notes
+      e.preventDefault();
+      focusBlock(blocks.length - 1);
+    }
+  });
+
+  draw();
+}
+
+/** How many characters into `el` the cursor is. */
+function caretOffset(el) {
+  const sel = getSelection();
+  if (!sel.rangeCount) return 0;
+  const r = sel.getRangeAt(0);
+  if (!el.contains(r.startContainer)) return 0;
+  const pre = r.cloneRange();
+  pre.selectNodeContents(el);
+  pre.setEnd(r.startContainer, r.startOffset);
+  return pre.toString().length;
+}
+/** Put the cursor `offset` characters into `el`. */
+function setCaret(el, offset) {
+  const range = document.createRange();
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node, left = offset, placed = false;
+  while ((node = walker.nextNode())) {
+    if (left <= node.length) { range.setStart(node, left); placed = true; break; }
+    left -= node.length;
+  }
+  if (!placed) { range.selectNodeContents(el); range.collapse(false); } else range.collapse(true);
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+/* =====================================================================
+   JS 8e. GOOGLE & MICROSOFT SIGN-IN
+   Reads the list of files you recently opened. Read-only: Homework Hub
+   can't change or delete anything in your Drive or OneDrive.
+   Sign-in only works from a real web address (GitHub Pages), not a file.
+   ===================================================================== */
+const canAuth = () => location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+const redirectUri = () => location.origin + location.pathname;
+const anyConnected = () => data.accounts.google.connected || data.accounts.ms.connected;
+
+function acctError(p, msg) {
+  const A = data.accounts[p];
+  A.err = msg;
+  A.busy = false;
+  save();
+  afterAccounts();
+  toast(msg, 6000);
+}
+
+/** After account data changes, redraw whatever shows it (unless you're typing). */
+function afterAccounts() {
+  const ae = document.activeElement;
+  const typing = ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
+  const modalOpen = !$('#modal').classList.contains('hidden');
+  if (!modalOpen && !typing && ['today', 'recent', 'settings'].includes(currentView)) render();
+  if (modalOpen && $('#pickList')) $('#pickList').innerHTML = pickListHTML();
+}
+
+/** One account's row: status and Connect / Refresh / Disconnect. */
+function acctRow(p) {
+  const A = data.accounts[p];
+  const isG = p === 'google';
+  const name = isG ? 'Google Drive' : 'Microsoft 365';
+  const idSet = !!data.settings[isG ? 'googleClientId' : 'msClientId'];
+  let desc, btns = '';
+  if (!canAuth()) {
+    desc = 'Open Homework Hub from its web link to sign in.';
+  } else if (!idSet) {
+    desc = 'Add a Client ID in Settings first (SETUP.md shows how).';
+    if (currentView !== 'settings') btns = '<button class="btn" data-action="goto" data-view="settings">Settings</button>';
+  } else if (A.connected) {
+    desc = `${esc(A.email || 'Connected')}${A.at ? ` · updated ${ago(A.at)}` : ''}`;
+    btns = `<button class="btn" data-action="acct-refresh" data-p="${p}">${line('refresh')}Refresh</button><button class="btn text" data-action="acct-off" data-p="${p}">Disconnect</button>`;
+  } else {
+    desc = isG ? 'See your recent Docs, Sheets and Slides.' : 'See your recent Word, Excel and PowerPoint files.';
+    btns = `<button class="btn blue" data-action="acct-on" data-p="${p}">Connect</button>`;
+  }
+  if (A.busy) btns = '<span class="fine">Loading…</span>';
+  return `<div class="setting">
+    <div class="acct"><span class="logo" style="background:${isG ? '#4285f4' : '#0078d4'}">${isG ? 'G' : 'M'}</span>
+      <div>${name}<p>${desc}</p>${A.err ? `<p class="err">${esc(A.err)}</p>` : ''}</div></div>
+    <div class="acct-btns">${btns}</div>
+  </div>`;
+}
+
+function disconnect(p, quiet = false) {
+  if (p === 'google') {
+    if (G.token && window.google && google.accounts) { try { google.accounts.oauth2.revoke(G.token, () => {}); } catch (e) { /* ignore */ } }
+    G.token = ''; G.exp = 0;
+    sessionStorage.removeItem('hh.gtoken');
+  } else {
+    M = null;
+    localStorage.removeItem('hh.mstoken');
+  }
+  data.accounts[p] = cleanAccount(null, p);
+  if (!quiet) { save(); render(); toast('Disconnected'); }
+}
+
+/** Refresh both accounts. From a click we may open the Google sign-in pop-up. */
+function refreshAll(fromClick = false) {
+  if (!canAuth()) return;
+  if (data.accounts.google.connected) { if (gReady()) refreshGoogle(); else if (fromClick) connectGoogle(); }
+  if (data.accounts.ms.connected && M) refreshMS();
+}
+
+/* ---------- Google (Google Identity Services, token in this tab only) ---------- */
+const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.metadata.readonly';
+const G = { token: '', exp: 0, client: null, loading: false };
+try {
+  const t = JSON.parse(sessionStorage.getItem('hh.gtoken') || 'null');
+  if (t && t.exp > Date.now()) { G.token = t.token; G.exp = t.exp; }
+} catch (e) { /* ignore */ }
+const gReady = () => !!G.token && G.exp > Date.now() + 30000;
+
+function loadGoogleScript() {
+  if (G.client || G.loading || !canAuth() || !data.settings.googleClientId) return;
+  if (window.google && google.accounts) return initGoogleClient();
+  G.loading = true;
+  const s = document.createElement('script');
+  s.src = 'https://accounts.google.com/gsi/client';
+  s.async = true;
+  s.onload = () => { G.loading = false; initGoogleClient(); };
+  s.onerror = () => { G.loading = false; acctError('google', "Couldn't load Google sign-in. Check your internet connection."); };
+  document.head.appendChild(s);
+}
+function initGoogleClient() {
+  if (!window.google || !google.accounts || !data.settings.googleClientId) return;
+  G.client = google.accounts.oauth2.initTokenClient({
+    client_id: data.settings.googleClientId,
+    scope: GOOGLE_SCOPE,
+    callback: resp => {
+      if (resp.error) return acctError('google', googleErr(resp.error));
+      G.token = resp.access_token;
+      G.exp = Date.now() + (Number(resp.expires_in) || 3600) * 1000 - 60000;
+      sessionStorage.setItem('hh.gtoken', JSON.stringify({ token: G.token, exp: G.exp }));
+      data.accounts.google.connected = true;
+      refreshGoogle();
+    },
+    error_callback: err => acctError('google',
+      err && err.type === 'popup_failed_to_open' ? 'Chrome blocked the sign-in pop-up. Allow pop-ups for this site, then try again.'
+      : err && err.type === 'popup_closed' ? 'The sign-in window was closed before it finished.'
+      : 'Google sign-in did not finish.')
+  });
+}
+function resetGoogleClient() {
+  G.client = null;
+  loadGoogleScript();
+}
+function googleErr(code) {
+  if (code === 'admin_policy_enforced') return "Your school's Google admin blocks this app. Ask IT to allow it, or connect a personal account.";
+  if (code === 'access_denied') return "Access wasn't allowed. School accounts often block new apps until IT approves them.";
+  return `Google sign-in error: ${code}`;
+}
+
+function connectGoogle() {
+  if (!canAuth()) return toast('Open Homework Hub from its web link to sign in.', 4000);
+  if (!data.settings.googleClientId) { toast('Add your Google Client ID first.'); return go('settings'); }
+  if (!G.client) loadGoogleScript();
+  if (!G.client) return toast('Loading Google sign-in… click again in a second.');
+  data.accounts.google.err = '';
+  G.client.requestAccessToken({ prompt: data.accounts.google.connected ? '' : 'consent' });
+}
+
+async function gFetch(path) {
+  const r = await fetch('https://www.googleapis.com/drive/v3/' + path, { headers: { Authorization: 'Bearer ' + G.token } });
+  if (r.status === 401) {
+    G.token = '';
+    sessionStorage.removeItem('hh.gtoken');
+    throw new Error('Google sign-in expired. Click Refresh to sign in again.');
+  }
+  if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) { /* no details */ } throw new Error(m || `Google error ${r.status}`); }
+  return r.json();
+}
+
+const DRIVE_MIMES = [
+  'application/vnd.google-apps.document', 'application/vnd.google-apps.spreadsheet', 'application/vnd.google-apps.presentation',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+];
+async function refreshGoogle() {
+  const A = data.accounts.google;
+  if (!gReady() || A.busy) return;
+  A.busy = true;
+  afterAccounts();
+  try {
+    if (!A.email) A.email = (await gFetch('about?fields=user(emailAddress)')).user.emailAddress || '';
+    const q = `trashed = false and (${DRIVE_MIMES.map(m => `mimeType = '${m}'`).join(' or ')})`;
+    const res = await gFetch('files?' + new URLSearchParams({
+      q, orderBy: 'viewedByMeTime desc', pageSize: '30',
+      fields: 'files(id,name,mimeType,webViewLink,viewedByMeTime,modifiedByMeTime)'
+    }));
+    A.files = (res.files || []).map(f => ({
+      id: f.id, url: f.webViewLink, name: f.name, kind: kindOf(f.webViewLink, f.mimeType),
+      time: Date.parse(f.viewedByMeTime || f.modifiedByMeTime || '') || 0, src: 'google'
+    })).filter(f => f.url && f.time);
+    A.at = Date.now();
+    A.err = '';
+    A.connected = true;
+  } catch (e) { A.err = e.message; }
+  A.busy = false;
+  save();
+  afterAccounts();
+}
+
+/* ---------- Microsoft (sign-in with PKCE, no extra libraries) ---------- */
+const MS_AUTH = 'https://login.microsoftonline.com/common/oauth2/v2.0';
+const MS_SCOPES = 'openid profile offline_access User.Read Files.Read Sites.Read.All';
+let M = null; // { access, refresh, exp }
+try { M = JSON.parse(localStorage.getItem('hh.mstoken') || 'null'); } catch (e) { M = null; }
+const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randomStr = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
+
+async function connectMS() {
+  if (!canAuth()) return toast('Open Homework Hub from its web link to sign in.', 4000);
+  if (!data.settings.msClientId) { toast('Add your Microsoft Client ID first.'); return go('settings'); }
+  const verifier = randomStr(48), state = randomStr(12);
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  sessionStorage.setItem('hh.mspkce', JSON.stringify({ verifier, state, view: currentView }));
+  flushSave();
+  location.assign(`${MS_AUTH}/authorize?` + new URLSearchParams({
+    client_id: data.settings.msClientId, response_type: 'code', redirect_uri: redirectUri(), response_mode: 'query',
+    scope: MS_SCOPES, code_challenge: challenge, code_challenge_method: 'S256', state, prompt: 'select_account'
+  }));
+}
+
+/** Microsoft sends you back here with ?code=… after you sign in. */
+async function handleMSRedirect() {
+  const p = new URLSearchParams(location.search);
+  if (!p.has('code') && !p.has('error')) return;
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem('hh.mspkce') || 'null'); } catch (e) { /* ignore */ }
+  sessionStorage.removeItem('hh.mspkce');
+  history.replaceState(null, '', redirectUri() + location.hash); // tidy the address bar
+  if (saved && VIEWS[saved.view]) go(saved.view);
+  if (p.has('error')) return acctError('ms', msErr(p.get('error'), p.get('error_description')));
+  if (!saved || saved.state !== p.get('state')) return acctError('ms', 'Sign-in check failed. Click Connect to try again.');
+  try {
+    await msToken({ grant_type: 'authorization_code', code: p.get('code'), code_verifier: saved.verifier, redirect_uri: redirectUri() });
+    data.accounts.ms.connected = true;
+    data.accounts.ms.err = '';
+    save();
+    toast('Microsoft connected');
+    await refreshMS();
+  } catch (e) { acctError('ms', e.message); }
+}
+
+async function msToken(params) {
+  const r = await fetch(MS_AUTH + '/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: data.settings.msClientId, scope: MS_SCOPES, ...params })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) throw new Error(msErr(d.error, d.error_description));
+  M = { access: d.access_token, refresh: d.refresh_token || (M && M.refresh) || '', exp: Date.now() + (Number(d.expires_in) || 3600) * 1000 - 60000 };
+  localStorage.setItem('hh.mstoken', JSON.stringify(M));
+}
+async function msAccess() {
+  if (M && M.exp > Date.now()) return M.access;
+  if (M && M.refresh) {
+    try { await msToken({ grant_type: 'refresh_token', refresh_token: M.refresh }); return M.access; }
+    catch (e) { /* refresh expired */ }
+  }
+  M = null;
+  localStorage.removeItem('hh.mstoken');
+  data.accounts.ms.connected = false;
+  throw new Error('Microsoft sign-in expired. Click Connect to sign in again.');
+}
+async function graph(path) {
+  const r = await fetch('https://graph.microsoft.com/v1.0' + path, { headers: { Authorization: 'Bearer ' + await msAccess() } });
+  if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) { /* no details */ } throw new Error(m || `Microsoft error ${r.status}`); }
+  return r.json();
+}
+function msErr(code, desc) {
+  const d = String(desc || '');
+  if (/AADSTS65001|AADSTS90094|AADSTS90095|admin/i.test(d)) return 'Your school needs an IT admin to approve this app before you can connect.';
+  if (/AADSTS50011/.test(d)) return `The redirect URI doesn't match. In Microsoft Entra, add exactly: ${redirectUri()}`;
+  if (/AADSTS700016/.test(d)) return "Microsoft doesn't recognize that Client ID. Check it in Settings.";
+  if (/AADSTS9002326|AADSTS9002327/.test(d)) return 'In Microsoft Entra, add the redirect URI under "Single-page application", not "Web".';
+  if (code === 'access_denied') return "Access wasn't allowed.";
+  return d.split('\n')[0].replace(/^AADSTS\d+:\s*/, '') || `Microsoft sign-in error${code ? ': ' + code : ''}`;
+}
+
+const MS_TYPES = { Word: 'word', Excel: 'excel', PowerPoint: 'ppt' };
+async function refreshMS() {
+  const A = data.accounts.ms;
+  if (A.busy) return;
+  A.busy = true;
+  afterAccounts();
+  try {
+    if (!A.email) { const me = await graph('/me?$select=mail,userPrincipalName'); A.email = me.mail || me.userPrincipalName || ''; }
+    let files;
+    try { // Files you've used lately (needs Sites.Read.All)
+      const res = await graph('/me/insights/used?$top=40');
+      files = (res.value || []).map(v => {
+        const url = v.resourceReference && v.resourceReference.webUrl;
+        const vis = v.resourceVisualization || {};
+        const used = v.lastUsed || {};
+        return { id: v.id, url, name: vis.title || 'Untitled', kind: MS_TYPES[vis.type] || kindOf(url),
+          time: Date.parse(used.lastAccessedDateTime || used.lastModifiedDateTime || '') || 0, src: 'ms' };
+      });
+    } catch (e) { // Fallback: recent files in your OneDrive
+      const res = await graph('/me/drive/recent?$top=40');
+      files = (res.value || []).map(it => {
+        const r = it.remoteItem || it;
+        const url = it.webUrl || r.webUrl;
+        return { id: it.id, url, name: String(it.name || r.name || 'Untitled').replace(/\.(docx?|xlsx?|pptx?)$/i, ''),
+          kind: kindOf(url, ((it.file || r.file) || {}).mimeType || ''), time: Date.parse(it.lastModifiedDateTime || r.lastModifiedDateTime || '') || 0, src: 'ms' };
+      });
+    }
+    A.files = files.filter(f => f.url && ['word', 'excel', 'ppt'].includes(f.kind));
+    A.at = Date.now();
+    A.err = '';
+  } catch (e) { A.err = e.message; }
+  A.busy = false;
+  save();
+  afterAccounts();
+}
+
+/* =====================================================================
+   JS 8f. REMINDERS
+   Checked every minute while Homework Hub is open in a tab. Shows a
+   Chromebook notification (if allowed) and a message in the app.
+   ===================================================================== */
+const notifSupported = () => 'Notification' in window;
+function notifStatusText() {
+  if (!notifSupported()) return "This browser can't show notifications, so reminders pop up inside Homework Hub.";
+  if (Notification.permission === 'granted') return 'On. Reminders pop up on your Chromebook while Homework Hub is open in a tab.';
+  if (Notification.permission === 'denied') return 'Blocked. Click the icon to the left of the web address and allow notifications. Until then, reminders show inside the app.';
+  return 'Get a pop-up on your Chromebook when something is due. Homework Hub needs to be open in a tab.';
+}
+
+/** The reminders an assignment should get, based on Settings. */
+function reminderSchedule(a) {
+  const st = data.settings, day = parseYmd(a.due), due = dueDate(a), list = [];
+  const at = (d, hhmm) => { const [h, m] = String(hhmm || '00:00').split(':').map(Number); const x = new Date(d); x.setHours(h || 0, m || 0, 0, 0); return x; };
+  const when = a.time ? ` at ${fmtTime(a)}` : '';
+  if (st.remBefore) list.push({ key: 'before', at: at(addDays(day, -1), st.remBeforeTime), until: day, msg: 'Due tomorrow' + when });
+  if (st.remMorning) list.push({ key: 'morning', at: at(day, st.remMorningTime), until: due, msg: 'Due today' + when });
+  if (st.remHour && a.time) list.push({ key: 'hour', at: new Date(due - 36e5), until: due, msg: `Due in 1 hour (${fmtTime(a)})` });
+  return list;
+}
+/** Don't fire reminders whose time already passed when you added or moved the assignment. */
+function presetReminders(a) {
+  a.rem = {};
+  reminderSchedule(a).forEach(r => { if (Date.now() >= r.at) a.rem[r.key] = Date.now(); });
+}
+function checkReminders() {
+  const now = Date.now();
+  let changed = false;
+  data.assignments.forEach(a => {
+    if (a.done) return;
+    reminderSchedule(a).forEach(r => {
+      if (a.rem[r.key] || now < r.at || now >= r.until) return;
+      a.rem[r.key] = now;
+      changed = true;
+      notify(a, r.msg);
+    });
+  });
+  if (changed) save();
+}
+function notify(a, msg) {
+  const sub = subjectById(a.subjectId);
+  if (notifSupported() && Notification.permission === 'granted') {
+    try {
+      const n = new Notification(a.title, { body: msg + (sub ? ` · ${sub.name}` : ''), tag: 'hh-' + (a.id || 'test') });
+      n.onclick = () => { window.focus(); n.close(); if (data.assignments.some(x => x.id === a.id)) openForm(a.id); };
+    } catch (e) { /* this browser only allows notifications from a service worker */ }
+  }
+  toast(`${a.title}: ${msg}`, 6000);
+}
+
+/* =====================================================================
+   JS 9. EVENT HANDLING
+   Instead of attaching listeners to every button, we listen once on the
+   whole page and look at the element's data-action / data-change value.
+   ===================================================================== */
+function applyTheme() {
+  const dark = !!data.settings.dark;
+  document.body.classList.toggle('dark', dark);
+  $('#themeBtn').innerHTML = line(dark ? 'sun' : 'moon');
+}
+function setDark(on) {
+  data.settings.dark = on;
+  save();
+  applyTheme();
+  if (currentView === 'settings') render();
+}
+
+/* Clicks */
+document.addEventListener('click', e => {
+  const nav = e.target.closest('.nav-item[data-view]');
+  if (nav) return go(nav.dataset.view);
+
+  if (e.target.id === 'modal') return closeModal(); // clicked outside the sheet
+  if (e.target.closest('select')) return;           // dropdowns inside clickable rows
+
+  const el = e.target.closest('[data-action]');
+  if (!el) {
+    // Clicking an assignment row (but not its checkbox) opens it
+    const row = e.target.closest('[data-open]');
+    if (row && !e.target.closest('.check')) openForm(row.dataset.open);
+    return;
+  }
+  const { action, id } = el.dataset;
+
+  switch (action) {
+    case 'new': openForm(null, el.dataset.date); break;
+    case 'delete': deleteAssignment(id); break;
+    case 'delete-from-form': { const target = editingId; closeModal(); deleteAssignment(target); break; }
+    case 'close-modal': closeModal(); break;
+    case 'theme': setDark(!data.settings.dark); break;
+    case 'quote': quoteIndex++; render(); break;
+    case 'goto': go(el.dataset.view); break;
+    case 'goto-list':
+      Object.assign(filters, { status: el.dataset.status, subject: 'all', priority: 'all', q: '' });
+      go('assignments');
+      break;
+    case 'goto-subject':
+      Object.assign(filters, { status: 'active', subject: id, priority: 'all', q: '' });
+      classNotes = false;
+      go('assignments');
+      break;
+    case 'status-tab': filters.status = el.dataset.status; render(); break;
+
+    // Assignment views (list / week board / table / class notes)
+    case 'assign-view': data.settings.assignView = el.dataset.viewMode; classNotes = false; save(); render(); break;
+    case 'class-notes': classNotes = true; render(); break;
+
+    // Files
+    case 'open-file': e.preventDefault(); openFile(el.dataset.url, el.dataset.name, el.dataset.kind); break;
+    case 'attach-link': attachLink(); break;
+    case 'attach-recent': attachToSheet(el.dataset.url, el.dataset.name, el.dataset.kind); break;
+    case 'make-file': {
+      const k = el.dataset.kind;
+      window.open(KINDS[k].make, '_blank', 'noopener');
+      sheetUI.made = k;
+      sheetUI.pickOpen = true;
+      waitingForNewFile = true;
+      renderSheetFiles();
+      break;
+    }
+    case 'remove-file':
+      sheetDraft.files.splice(Number(el.dataset.i), 1);
+      sheetEdited(); renderSheetFiles();
+      break;
+    case 'rename-file': {
+      const f = sheetDraft.files[Number(el.dataset.i)];
+      const name = f && prompt('File name', f.name);
+      if (name && name.trim()) { f.name = name.trim(); sheetEdited(); renderSheetFiles(); }
+      break;
+    }
+    case 'recent-filter': recentFilter = el.dataset.f; render(); break;
+    case 'refresh-recent': refreshAll(true); break;
+
+    // Google / Microsoft accounts
+    case 'acct-on': if (el.dataset.p === 'google') connectGoogle(); else connectMS(); break;
+    case 'acct-refresh':
+      if (el.dataset.p === 'ms') refreshMS();
+      else if (gReady()) refreshGoogle(); else connectGoogle();
+      break;
+    case 'acct-off':
+      if (confirm(`Disconnect ${el.dataset.p === 'google' ? 'Google' : 'Microsoft'}? Its recent files will stop showing here.`)) disconnect(el.dataset.p);
+      break;
+    case 'copy':
+      navigator.clipboard.writeText(el.dataset.text).then(() => toast('Copied'), () => toast('Select it and copy it yourself'));
+      break;
+
+    // Reminders
+    case 'notif-on': Notification.requestPermission().then(() => render()); break;
+    case 'notif-test': notify({ id: '', title: 'Homework Hub', subjectId: '' }, 'Reminders are working.'); break;
+    case 'week-prev': boardWeek = addDays(boardWeek, -7); renderList(); break;
+    case 'week-next': boardWeek = addDays(boardWeek, 7); renderList(); break;
+    case 'week-today': boardWeek = startOfDay(new Date()); renderList(); break;
+    case 'toggle-group':
+      if (collapsedGroups.has(id)) collapsedGroups.delete(id); else collapsedGroups.add(id);
+      renderList();
+      break;
+    case 'use-class-grade': {
+      const sub = subjectById(id);
+      const letter = letterFor(classGrade(id));
+      const course = data.courses.find(c => c.name.trim().toLowerCase() === sub.name.toLowerCase());
+      if (course) course.grade = letter;
+      else data.courses.push({ id: uid(), name: sub.name, grade: letter, credits: 1, level: 'Regular' });
+      save(); render();
+      toast(`${sub.name} set to ${letter}`);
+      break;
+    }
+
+    // Calendar
+    case 'cal-prev': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); render(); break;
+    case 'cal-next': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); render(); break;
+    case 'cal-today': calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1); calSelected = todayStr(); render(); break;
+    case 'cal-pick': {
+      calSelected = el.dataset.date;
+      const d = parseYmd(calSelected);
+      if (d.getMonth() !== calMonth.getMonth()) calMonth = new Date(d.getFullYear(), d.getMonth(), 1);
+      render();
+      break;
+    }
+
+    // Classes
+    case 'pick-color': $('#newSubColor').value = el.dataset.color; break;
+    case 'delete-subject': {
+      const sub = subjectById(id);
+      const count = data.assignments.filter(a => a.subjectId === id).length;
+      if (!confirm(`Delete the class "${sub.name}"?${count ? ` Its ${plural(count, 'assignment')} will be kept with no class.` : ''}`)) return;
+      data.subjects = data.subjects.filter(s => s.id !== id);
+      data.assignments.forEach(a => { if (a.subjectId === id) a.subjectId = ''; });
+      if (filters.subject === id) filters.subject = 'all';
+      save(); render();
+      break;
+    }
+
+    // GPA
+    case 'add-course':
+      data.courses.push({ id: uid(), name: '', grade: 'A', credits: 1, level: 'Regular' });
+      save(); render();
+      $('.gpa-table tbody tr:last-child input').focus();
+      break;
+    case 'courses-from-subjects':
+      data.subjects.forEach(s => data.courses.push({ id: uid(), name: s.name, grade: 'A', credits: 1, level: 'Regular' }));
+      save(); render();
+      break;
+    case 'del-course': data.courses = data.courses.filter(c => c.id !== id); save(); render(); break;
+
+    // Timer
+    case 'timer-toggle': timerToggle(); break;
+    case 'timer-reset': setTimerMode(timer.mode); break;
+    case 'timer-skip': setTimerMode(timer.mode === 'work' ? 'short' : 'work'); break;
+    case 'timer-mode': setTimerMode(el.dataset.mode); break;
+
+    // Data
+    case 'export': exportData(); break;
+    case 'import': $('#importFile').click(); break;
+    case 'reset':
+      if (confirm('Delete all your data from this browser? Export a backup first if you might want it. This cannot be undone.')) {
+        const { dark, googleClientId, msClientId } = data.settings;
+        data = defaultData();
+        Object.assign(data.settings, { dark, googleClientId, msClientId }); // keep setup, erase everything else
+        disconnect('google', true); disconnect('ms', true);
+        save(); render();
+        toast('All data deleted');
+      }
+      break;
+  }
+});
+
+/* Checkboxes, selects and other inputs that change something */
+document.addEventListener('change', e => {
+  const el = e.target;
+  const kind = el.dataset.change;
+  if (el.id === 'importFile' && el.files[0]) { importData(el.files[0]); el.value = ''; return; }
+  if (el.dataset.filter && el.dataset.filter !== 'q') {
+    filters[el.dataset.filter] = el.value;
+    if (el.dataset.filter === 'subject') render(); else renderList(); // the class changes the page title
+    return;
+  }
+  if (!kind) return; // GPA inputs are handled on 'input'
+
+  switch (kind) {
+    case 'toggle': toggleDone(el.dataset.id, el.checked); break;
+    case 'dark': setDark(el.checked); break;
+    case 'sound': data.settings.sound = el.checked; save(); break;
+    case 'soon': data.settings.soonHours = Number(el.value); save(); render(); break;
+    case 'sub-color': {
+      const s = subjectById(el.dataset.id);
+      if (s) { s.color = safeColor(el.value); save(); render(); }
+      break;
+    }
+    case 'sub-name': {
+      const s = subjectById(el.dataset.id);
+      if (s) { s.name = el.value.trim() || s.name; save(); render(); }
+      break;
+    }
+    case 'timer-task': timer.taskId = el.value; break;
+    case 'rem': data.settings[el.dataset.key] = el.checked; save(); break;
+    case 'rem-time': if (el.value) { data.settings[el.dataset.key] = el.value; save(); } break;
+    case 'client-id':
+      data.settings[el.dataset.key] = el.value.trim();
+      save();
+      if (el.dataset.key === 'googleClientId') resetGoogleClient();
+      render();
+      break;
+    case 'attach-to': {
+      const a = data.assignments.find(x => x.id === el.value);
+      if (!a) break;
+      a.files.push({ id: uid(), url: el.dataset.url, name: el.dataset.name, kind: el.dataset.kind });
+      save();
+      toast(`Attached to ${a.title}`);
+      render();
+      break;
+    }
+    case 'pomo-len': {
+      const n = Math.min(120, Math.max(1, Math.round(Number(el.value)) || 1));
+      data.settings[el.dataset.key] = n;
+      save();
+      if (!timer.running && timer.mode === el.dataset.key) timer.remaining = n * 60;
+      updateTimerUI();
+      el.value = n;
+      break;
+    }
+  }
+});
+
+/* Live typing: search box and GPA table */
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.filter === 'q') { filters.q = el.value; renderList(); return; }
+  if (el.dataset.gpa) {
+    const c = data.courses.find(x => x.id === el.dataset.id);
+    if (c) { c[el.dataset.gpa] = el.dataset.gpa === 'credits' ? Math.max(0, parseFloat(el.value) || 0) : el.value; save(); updateGpaResults(); }
+  }
+});
+
+/* Form submissions */
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  if (e.target.id === 'taskForm') submitForm(e.target);
+  if (e.target.id === 'subjectForm') {
+    const name = $('#newSubName').value.trim();
+    if (!name) return;
+    data.subjects.push({ id: uid(), name, color: safeColor($('#newSubColor').value) });
+    save(); render();
+    toast(`${name} added`);
+    $('#newSubName').focus();
+  }
+});
+
+/* Keyboard shortcuts */
+document.addEventListener('keydown', e => {
+  // Enter in the "paste a link" box attaches it (instead of saving the whole sheet)
+  if (e.key === 'Enter' && e.target.id === 'attachUrl') { e.preventDefault(); return attachLink(); }
+  const modalOpen = !$('#modal').classList.contains('hidden');
+  if (e.key === 'Escape' && modalOpen) return closeModal();
+  const ae = document.activeElement;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable;
+  if (typing || modalOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openForm(); }
+  const n = Number(e.key);
+  if (n >= 1 && n <= 9) go(SHORTCUT_ORDER[n - 1]);
+  // Enter on a focused row opens it
+  if (e.key === 'Enter' && ae.dataset.open) openForm(ae.dataset.open);
+  if (e.key === 'Enter' && ae.matches('div[data-action="open-file"]')) ae.click();
+});
+
+/* Remember whether "Attach a recent file" is open while the sheet redraws */
+document.addEventListener('toggle', e => { if (e.target.id === 'pick') sheetUI.pickOpen = e.target.open; }, true);
+
+/* Coming back to this tab: check reminders and pick up files you just worked on */
+window.addEventListener('focus', () => {
+  checkReminders();
+  const stale = p => Date.now() - (data.accounts[p].at || 0) > (waitingForNewFile ? 3000 : 120000);
+  if (canAuth() && data.accounts.google.connected && gReady() && stale('google')) refreshGoogle();
+  if (canAuth() && data.accounts.ms.connected && M && stale('ms')) refreshMS();
+  waitingForNewFile = false;
+  afterAccounts();
+});
+
+/* =====================================================================
+   JS 10. START-UP
+   ===================================================================== */
+document.querySelectorAll('[data-glyph]').forEach(el => { el.innerHTML = glyph(el.dataset.glyph); el.style.display = 'flex'; });
+document.querySelectorAll('[data-line]').forEach(el => { el.innerHTML = line(el.dataset.line); });
+applyTheme();
+checkBadges();
+render();
+
+// Reminder when the app opens
+(function startupNotice() {
+  const s = summary();
+  if (s.overdue) setTimeout(() => toast(`${plural(s.overdue, 'assignment')} overdue`, 4500), 600);
+  else if (s.today) setTimeout(() => toast(`${plural(s.today, 'assignment')} due today`, 4500), 600);
+})();
+
+// Google / Microsoft: get sign-in ready, finish a Microsoft sign-in, refresh recent files
+const msReturning = new URLSearchParams(location.search).has('code');
+loadGoogleScript();
+handleMSRedirect();
+setTimeout(() => {
+  checkReminders();
+  if (canAuth() && gReady()) refreshGoogle();
+  if (canAuth() && data.accounts.ms.connected && M && !msReturning) refreshMS();
+}, 800);
+
+// Every minute: reminders, then refresh countdowns (skipped while you're typing or the sheet is open)
+setInterval(() => {
+  checkReminders();
+  const ae = document.activeElement;
+  const busy = !$('#modal').classList.contains('hidden') || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable;
+  if (!busy && currentView !== 'timer') render();
+}, 60000);
+
+// If storage changes in another tab, reload it here too
+window.addEventListener('storage', e => {
+  if (e.key === STORAGE_KEY) { data = loadData(); applyTheme(); render(); }
+});
+</script>
+</body>
+</html>
